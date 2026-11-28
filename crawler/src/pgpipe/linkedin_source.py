@@ -56,11 +56,14 @@ TECH_QUERIES: tuple[str, ...] = (
     "embedded engineer", "firmware engineer", "network engineer", "solutions architect",
     "engineering manager", "technical lead", "software engineer intern", "associate software engineer",
     "senior software engineer", "staff engineer", "principal engineer",
+    "golang developer", "backend engineer", "application developer", "ui developer",
+    "mlops engineer", "database administrator",
 )
 PRODUCT_QUERIES: tuple[str, ...] = (
     "product manager", "product owner", "technical program manager", "project manager it",
     "ux designer", "product designer", "business analyst", "product analyst",
     "technical writer", "solutions engineer", "sales engineer", "customer success engineer",
+    "program manager", "associate product manager", "ux researcher",
 )
 QUERIES: tuple[str, ...] = TECH_QUERIES + PRODUCT_QUERIES
 
@@ -80,6 +83,15 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 def _text(s: str | None) -> str:
     return re.sub(r"\s+", " ", html_mod.unescape(_TAG_RE.sub(" ", s or ""))).strip()
+
+
+def rotate_queries(queries: tuple[str, ...], day_ordinal: int, step: int = 7) -> tuple[str, ...]:
+    """Daily rotation of query order so a time-budget / 429 cut-off does not
+    always starve the same tail of the list. Pure; same day -> same order."""
+    if not queries:
+        return queries
+    k = (day_ordinal * step) % len(queries)
+    return queries[k:] + queries[:k]
 
 
 def canonical_url(job_id: str) -> str:
@@ -150,6 +162,7 @@ class LinkedInState:
     max_consecutive_refusals: int = 3
     consecutive_refusals: int = 0
     refusals_total: int = 0
+    refusals_by_code: dict[int, int] = field(default_factory=dict)
     requests: int = 0
     dead: bool = False
     log: list[str] = field(default_factory=list)
@@ -159,6 +172,7 @@ class LinkedInState:
 
     def refused(self, code: int) -> None:
         self.refusals_total += 1
+        self.refusals_by_code[code] = self.refusals_by_code.get(code, 0) + 1
         self.consecutive_refusals += 1
         if self.consecutive_refusals >= self.max_consecutive_refusals:
             self.dead = True
@@ -310,6 +324,8 @@ async def run_linkedin(
             plan = PLAN                      # India-heavy tech + product plan
         else:  # explicit override (tests / CLI --limit-queries)
             plan = tuple((loc, queries or QUERIES, max_pages) for loc in (locations or LOCATIONS))
+    ordinal = datetime.now(timezone.utc).toordinal()
+    plan = tuple((loc, rotate_queries(qs, ordinal), pg) for loc, qs, pg in plan)
     state = LinkedInState()
     guard = guard or SizeGuard(pool)
     mix = MixGate(pool)
@@ -360,6 +376,8 @@ async def run_linkedin(
         "requests": state.requests,
         "pages_read": pages,
         "refusals_429_999": state.refusals_total,
+        "refusals_429": state.refusals_by_code.get(429, 0),
+        "refusals_999": state.refusals_by_code.get(999, 0),
         "cards_seen_unique": cards_seen,
         "kept_in_or_us": kept,
         **totals,

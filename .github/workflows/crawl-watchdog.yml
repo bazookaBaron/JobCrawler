@@ -1,0 +1,80 @@
+name: crawl-watchdog
+
+# Every 2 h: if no healthy crawl_run (boards_ok > 0) finished in the last 26 h
+# AND no crawl-jobs run is queued / in progress, dispatch crawl-jobs. GitHub
+# often starts the 07:30 UTC cron 9-12 h late or skips it; this makes the
+# crawl self-healing. The cron in crawl-jobs.yml stays.
+#
+# Then runs `jobs freshness`: it exits non-zero (GitHub emails the owner on a
+# failed run) when open tech/product postings posted in the last 7 d are below
+# FRESHNESS_MIN (default 2000) or there is still no healthy crawl in 26 h.
+#
+# Needs: secret LOCAL_DATABASE_URL (same as crawl-jobs). Dispatching with the
+# built-in GITHUB_TOKEN needs `actions: write` (declared below) and the repo
+# setting Actions -> General -> Workflow permissions must not block it.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch: {}
+
+# one watchdog at a time; a queued tick is dropped in favour of the newest
+concurrency:
+  group: crawl-watchdog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: crawler
+    env:
+      LOCAL_DATABASE_URL: ${{ secrets.LOCAL_DATABASE_URL }}
+      PGPIPE_SCHEMA: crawler
+      PGPIPE_POOL_MAX: "1"
+      FRESHNESS_MIN: ${{ vars.FRESHNESS_MIN || '2000' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+      - name: Is a crawl-jobs run already queued or in progress?
+        id: active
+        working-directory: .
+        run: |
+          set -euo pipefail
+          n=0
+          for st in queued in_progress waiting requested pending; do
+            c=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow crawl-jobs.yml \
+                  --status "$st" --json databaseId --jq 'length')
+            n=$((n + c))
+          done
+          echo "active_runs=$n"
+          if [ "$n" -gt 0 ]; then echo "active=true" >> "$GITHUB_OUTPUT"; else echo "active=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Decide (healthy crawl_run in the last 26 h?)
+        id: decide
+        run: |
+          if [ "${{ steps.active.outputs.active }}" = "true" ]; then
+            uv run --no-sync jobs watchdog --active
+          else
+            uv run --no-sync jobs watchdog
+          fi
+      - name: Dispatch crawl-jobs
+        if: steps.decide.outputs.dispatch == 'true'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          echo "::warning::no healthy crawl in 26h - dispatching crawl-jobs"
+          gh workflow run crawl-jobs.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+      - name: Freshness monitor (fails the run -> owner email)
+        run: uv run --no-sync jobs freshness

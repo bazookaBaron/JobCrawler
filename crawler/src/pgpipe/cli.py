@@ -25,6 +25,11 @@
                                   for CURRENT_DATE (run BEFORE hard-delete)
     jobs backfill-posted-at      one-time: parse date_posted -> posted_at for
                                   open rows that predate the column
+    jobs freshness               exit 1 when open tech/product postings posted in the last 7d
+                                  < FRESHNESS_MIN (default 2000) or no healthy crawl_run in 26h
+    jobs watchdog [--active]     decide whether crawl-jobs must be dispatched (no healthy
+                                  crawl_run in 26h and no run --active); writes
+                                  dispatch=true|false to $GITHUB_OUTPUT; always exits 0
     jobs stats                   row counts
 
 Clean re-scrape:  jobs migrate && jobs purge && jobs sync && jobs run --minutes 20
@@ -36,11 +41,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 
 from datetime import datetime, timezone
 
-from src.pgpipe import board_import, cleanup, csv_sync, linkedin_source, queue as pg_queue
+from src.pgpipe import board_import, cleanup, csv_sync, linkedin_source, queue as pg_queue, reliability
 from src.pgpipe.config import settings
 from src.pgpipe.db import apply_schema, connect
 from src.pgpipe.posted_at import parse_posted_at
@@ -239,6 +245,40 @@ async def _cmd_crawl_health() -> int:
     return 0 if healthy else 1
 
 
+async def _cmd_freshness() -> int:
+    """Exit 1 (GitHub emails the owner) when supply is stale or the crawl is down."""
+    pool = await connect()
+    try:
+        healthy = await cleanup.crawl_healthy(pool, reliability.HEALTHY_WINDOW_HOURS)
+        fresh = int(await pool.fetchval(
+            f"SELECT count(*) FROM job_posting WHERE status = 'open' "
+            f"AND role_family IN ('tech','product') "
+            f"AND posted_at >= now() - interval '{reliability.FRESH_DAYS} days'"
+        ) or 0)
+    finally:
+        await pool.close()
+    res = reliability.evaluate_freshness(fresh, healthy, reliability.freshness_min_from_env())
+    _p(res.as_dict())
+    for prob in res.problems:
+        print(f"::error::freshness: {prob}", file=sys.stderr)
+    return 0 if res.ok else 1
+
+
+async def _cmd_watchdog(run_active: bool) -> int:
+    pool = await connect()
+    try:
+        healthy = await cleanup.crawl_healthy(pool, reliability.HEALTHY_WINDOW_HOURS)
+    finally:
+        await pool.close()
+    dispatch, why = reliability.watchdog_should_dispatch(healthy, run_active)
+    _p({"healthy_crawl_26h": healthy, "run_active": run_active, "dispatch": dispatch, "reason": why})
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf8") as fh:
+            fh.write(f"dispatch={'true' if dispatch else 'false'}\n")
+    return 0
+
+
 _BREAKDOWN_SQL = r"""
 INSERT INTO public.jobs_market_snapshot_breakdown_daily
     (snapshot_date, country, role_bucket, seniority, company_type, open_count, new_today)
@@ -403,6 +443,10 @@ def main() -> None:
     sub.add_parser("crawl-health")
     sub.add_parser("snapshot-market")
     sub.add_parser("backfill-posted-at")
+    sub.add_parser("freshness")
+    wd = sub.add_parser("watchdog")
+    wd.add_argument("--active", action="store_true",
+                    help="a crawl-jobs run is already queued / in progress")
     sub.add_parser("stats")
 
     args = ap.parse_args()
@@ -436,6 +480,10 @@ def main() -> None:
         rc = asyncio.run(_cmd_snapshot_market())
     elif args.cmd == "backfill-posted-at":
         rc = asyncio.run(_cmd_backfill_posted_at())
+    elif args.cmd == "freshness":
+        rc = asyncio.run(_cmd_freshness())
+    elif args.cmd == "watchdog":
+        rc = asyncio.run(_cmd_watchdog(args.active))
     elif args.cmd == "stats":
         rc = asyncio.run(_cmd_stats())
     else:  # pragma: no cover

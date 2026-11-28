@@ -7,10 +7,12 @@ name: cleanup-stale-jobs
 # computed from get purged. FK cascades from crawler.job_posting are limited
 # to nothing downstream (queue/board reference boards, not postings), so the
 # delete is a plain DELETE. `crawl-jobs` runs the same age-cap delete every
-# pass; this is the safety net if that workflow is paused.
+# pass.
+# MANUAL ONLY: the scheduled run used to fire at 07:00 UTC, i.e. BEFORE the crawl
+# it should follow (and the crawl itself starts 9-12 h late). Snapshot + retention
+# now run inside crawl-jobs.yml `finalize`, after every crawl. This stays as a
+# manual safety net; the hard-delete still requires a healthy crawl in 24 h.
 on:
-  schedule:
-    - cron: "0 7 * * *"    # 12:30 IST daily, 30 min before the 13:00 IST crawl
   workflow_dispatch: {}
 
 permissions:
