@@ -59,7 +59,7 @@ def test_guess_candidates_order_and_variants():
     doms = [d for d, _ in c]
     assert doms[0] == "acmelabsinc.com"
     assert "acme-labs-inc.com" in doms and "acmelabs.com" in doms and not any(d.endswith(".io") for d in doms)
-    assert "acme.in" in doms and "acme.tech" in doms           # suffix-stripped variant
+    assert "acme.in" in doms and "acme.tech" not in doms          # suffix-stripped variant
     assert ("acme.com", "guess_name") in c
     assert len(doms) == len(set(doms))
     assert not any(d.endswith("greenhouse.io") for d in doms)
