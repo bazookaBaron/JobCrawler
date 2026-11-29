@@ -63,7 +63,10 @@ _NAME_SUFFIXES = frozenset({
     "gmbh", "ag", "sa", "llp", "lp", "pte",
 })
 _GENERIC_TOKENS = frozenset({"the", "and", "of", "for", "new", "first", "global"})
-TLDS = ("com", "io", "ai", "co", "in", "tech")
+# Guessed domains only try .com and .in: a live run showed .io/.ai/.co guesses mostly hit
+# lookalikes (waters.ai, roche.io, ups.ai) when the real .com blocks bots. Other TLDs
+# still resolve via a job-URL host (method job_host).
+TLDS = ("com", "in")
 _TENANT_STRIP = re.compile(
     r"^(careers?|jobs?|hire|apply|talent|recruit(?:ing)?)[-_]|[-_](careers?|jobs?|hire|hiring)$")
 _TENANT_SKIP = frozenset({"www", "jobs", "careers", "boards", "job-boards", "apply", "app",
