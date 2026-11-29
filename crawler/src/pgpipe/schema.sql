@@ -31,6 +31,8 @@ ALTER TABLE {{SCHEMA}}.company
 ALTER TABLE {{SCHEMA}}.company ADD COLUMN IF NOT EXISTS logo_url text;
 ALTER TABLE {{SCHEMA}}.company ADD COLUMN IF NOT EXISTS icon_url text;
 ALTER TABLE {{SCHEMA}}.company ADD COLUMN IF NOT EXISTS domain   text;
+-- Last attempt of `jobs enrich-domains`; failures are retried after 14 days.
+ALTER TABLE {{SCHEMA}}.company ADD COLUMN IF NOT EXISTS domain_checked_at timestamptz;
 
 -- --- boards (from data/boards.csv) --------------------------------------
 CREATE TABLE IF NOT EXISTS {{SCHEMA}}.job_board (

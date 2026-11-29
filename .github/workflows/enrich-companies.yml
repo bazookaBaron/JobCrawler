@@ -1,0 +1,60 @@
+name: enrich-companies
+
+# Discover official domains for companies that have open postings but no domain/logo
+# (so the site can show a logo / favicon). ~2h after the daily crawl cron (07:30 UTC).
+# Polite: ~10 concurrent homepage GETs, bounded by --max-minutes / --max-requests;
+# failed attempts are remembered (crawler.company.domain_checked_at, retried after 14d).
+on:
+  schedule:
+    - cron: "30 10 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max companies to check"
+        default: "800"
+      max_minutes:
+        description: "Time budget in minutes"
+        default: "20"
+
+concurrency:
+  group: enrich-companies
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  LOCAL_DATABASE_URL: ${{ secrets.LOCAL_DATABASE_URL }}
+  PGPIPE_SCHEMA: crawler
+  PGPIPE_POOL_MAX: "2"
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+      - name: Apply schema (idempotent)
+        run: uv run --no-sync jobs migrate
+      - name: Enrich company domains
+        env:
+          LIMIT: ${{ github.event.inputs.limit || '800' }}
+          MAX_MIN: ${{ github.event.inputs.max_minutes || '20' }}
+        run: |
+          set -euo pipefail
+          [[ "$LIMIT" =~ ^[0-9]+$ ]] && [[ "$MAX_MIN" =~ ^[0-9]+$ ]] || { echo "numeric inputs required" >&2; exit 2; }
+          uv run --no-sync jobs enrich-domains --limit "$LIMIT" --max-minutes "$MAX_MIN" | tee ../enrich.json
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### enrich-domains"; echo '```json'; cat ../enrich.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

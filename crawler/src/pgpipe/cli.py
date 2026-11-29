@@ -30,6 +30,9 @@
     jobs watchdog [--active]     decide whether crawl-jobs must be dispatched (no healthy
                                   crawl_run in 26h and no run --active); writes
                                   dispatch=true|false to $GITHUB_OUTPUT; always exits 0
+    jobs enrich-domains [--limit N] [--max-minutes M] [--max-requests R] [--dry-run]
+                                 discover official domains for companies with open postings but no
+                                 domain/logo (job-url hosts, then verified name/slug guesses)
     jobs stats                   row counts
 
 Clean re-scrape:  jobs migrate && jobs purge && jobs sync && jobs run --minutes 20
@@ -379,6 +382,19 @@ async def _cmd_backfill_posted_at() -> int:
     return 0
 
 
+async def _cmd_enrich_domains(limit: int, max_minutes: float, max_requests: int,
+                              concurrency: int, dry_run: bool) -> int:
+    from src.pgpipe import domain_enrich
+    pool = await connect()
+    try:
+        _p(await domain_enrich.enrich(pool, limit=limit, max_minutes=max_minutes,
+                                      max_requests=max_requests, concurrency=concurrency,
+                                      dry_run=dry_run))
+    finally:
+        await pool.close()
+    return 0
+
+
 async def _cmd_stats() -> int:
     pool = await connect()
     try:
@@ -447,6 +463,12 @@ def main() -> None:
     wd = sub.add_parser("watchdog")
     wd.add_argument("--active", action="store_true",
                     help="a crawl-jobs run is already queued / in progress")
+    ed = sub.add_parser("enrich-domains")
+    ed.add_argument("--limit", type=int, default=800)
+    ed.add_argument("--max-minutes", type=float, default=20.0)
+    ed.add_argument("--max-requests", type=int, default=8000)
+    ed.add_argument("--concurrency", type=int, default=10)
+    ed.add_argument("--dry-run", action="store_true")
     sub.add_parser("stats")
 
     args = ap.parse_args()
@@ -484,6 +506,9 @@ def main() -> None:
         rc = asyncio.run(_cmd_freshness())
     elif args.cmd == "watchdog":
         rc = asyncio.run(_cmd_watchdog(args.active))
+    elif args.cmd == "enrich-domains":
+        rc = asyncio.run(_cmd_enrich_domains(args.limit, args.max_minutes, args.max_requests,
+                                             min(max(args.concurrency, 1), 20), args.dry_run))
     elif args.cmd == "stats":
         rc = asyncio.run(_cmd_stats())
     else:  # pragma: no cover
