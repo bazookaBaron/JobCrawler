@@ -33,7 +33,8 @@ async def _worker(
     mix: MixGate | None = None,
 ) -> None:
     while time.monotonic() < deadline:
-        row = await with_retry(lambda: queue.claim_one(pool, shard), what=f"{name}-claim")
+        boost = list(mix.deficits) if mix is not None else None  # under-target countries first
+        row = await with_retry(lambda: queue.claim_one(pool, shard, boost), what=f"{name}-claim")
         if row is None:
             return  # queue drained
         qid, attempts, slug = row["queue_id"], row["attempts"], row["board_slug"]
@@ -84,6 +85,8 @@ async def run(
 
     guard = SizeGuard(pool)
     mix = MixGate(pool)
+    await mix.refresh()  # seeds mix.deficits for the queue's country boost
+    deficits_at_start = dict(mix.deficits)
     stats = {"ok": 0, "failed": 0, "upserted": 0, "dropped_nontech": 0,
              "dropped_country": 0, "suppressed": 0, "errors": []}
     pol = Politeness()
@@ -155,5 +158,6 @@ async def run(
         "postings_closed": closed,
         "postings_deleted_old": deleted_old,
         "postings_pruned": pruned,
+        "country_deficits_at_start": deficits_at_start,
         "errors": stats["errors"],
     }

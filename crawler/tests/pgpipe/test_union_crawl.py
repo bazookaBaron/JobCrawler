@@ -151,13 +151,13 @@ def test_iso_posted_at_unchanged():
 
 
 @pytest.mark.parametrize("loc, want", [
-    ("Hagen, DE, 58099", "other"),              # Germany, not Delaware
+    ("Hagen, DE, 58099", "EU"),                 # Germany, not Delaware
     ("Mirabel, Quebec, CA, J7N 1H3", "other"),  # Canada, not California
     ("Camden, AR, US, 71701", "US"),
     ("San Jose, CA, 95112", "US"),
     ("Pune, IN, 411001", "IN"),                 # 6-digit PIN -> India
     ("Carmel, IN, 46032", "US"),                # 5-digit ZIP -> Indiana
-    ("Berlin, Germany", "other"),
+    ("Berlin, Germany", "EU"),
     ("Bengaluru, Karnataka, India", "IN"),
     ("Austin, TX", "US"),
     ("Remote", "other"),
@@ -174,8 +174,8 @@ def test_country_any_location_in_or_us_wins():
     assert classify_country(None, []) is None
 
 
-def test_country_gate_only_in_us():
-    assert keep_country("IN") and keep_country("US")
+def test_country_gate_only_in_us_eu():
+    assert keep_country("IN") and keep_country("US") and keep_country("EU")
     assert not keep_country("other") and not keep_country(None)
 
 
@@ -184,7 +184,7 @@ def test_country_gate_only_in_us():
 CARD = """<li><div class="base-card" data-entity-urn="urn:li:jobPosting:4012345678">
 <a class="base-card__full-link" href="https://in.linkedin.com/jobs/view/x-4012345678?trk=a"></a>
 <h3 class="base-search-card__title">
-  Senior Product Manager </h3>
+  Senior Backend Engineer </h3>
 <h4 class="base-search-card__subtitle"><a>Acme &amp; Sons Pvt. Ltd.</a></h4>
 <span class="job-search-card__location">Bengaluru, Karnataka, India</span>
 <time class="job-search-card__listdate" datetime="2026-11-21">1 day ago</time></div></li>
@@ -197,7 +197,7 @@ def test_linkedin_parse_and_row():
     cards = li.parse_cards(CARD)
     assert [c["id"] for c in cards] == ["4012345678", "5"]
     c = cards[0]
-    assert c["title"] == "Senior Product Manager"
+    assert c["title"] == "Senior Backend Engineer"
     assert c["company"] == "Acme & Sons Pvt. Ltd."
     assert c["posted"] == "2026-11-21"
     row = li.card_to_row(c)
@@ -206,7 +206,7 @@ def test_linkedin_parse_and_row():
     assert row["company_slug"] == "acme-sons-pvt-ltd"
     assert row["country"] == "IN" and row["seniority"] == "senior"
     assert row["posted_at"] == datetime(2026, 11, 21, tzinfo=timezone.utc)
-    assert li.card_to_row(cards[1]) is None  # UK -> dropped by the IN/US gate
+    assert li.card_to_row(cards[1]) is None  # "Chef" -> dropped by the tech-only role gate
 
 
 async def test_linkedin_stops_after_three_consecutive_refusals():

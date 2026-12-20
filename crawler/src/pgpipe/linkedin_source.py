@@ -41,17 +41,17 @@ from src.pgpipe.seniority import seniority_of
 
 SEARCH_URL = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?"
 PAGE_SIZE = 10
-LOCATIONS = ("India", "United States")
+LOCATIONS = ("India", "United States", "European Union")
 
-# Role-family queries: tech families + product-associated roles only (the pool
-# mix is ~90% tech / ~10% product; corporate roles are not searched).
+# Role-family queries. The pool is tech-only by default (PRODUCT_SHARE=0), so
+# only TECH_QUERIES are searched; PRODUCT_QUERIES join when product is allowed.
 TECH_QUERIES: tuple[str, ...] = (
     "software engineer", "backend developer", "frontend developer", "full stack developer",
     "java developer", "python developer", "react developer", "node js developer", ".net developer",
     "android developer", "ios developer", "mobile developer",
-    "data engineer", "data scientist", "machine learning engineer", "ai engineer", "data analyst",
+    "data engineer", "data scientist", "machine learning engineer", "ai engineer",
     "devops engineer", "site reliability engineer", "cloud engineer", "platform engineer", "kubernetes",
-    "security engineer", "cybersecurity analyst", "information security",
+    "security engineer", "information security",
     "qa engineer", "sdet", "test automation engineer",
     "embedded engineer", "firmware engineer", "network engineer", "solutions architect",
     "engineering manager", "technical lead", "software engineer intern", "associate software engineer",
@@ -65,17 +65,21 @@ PRODUCT_QUERIES: tuple[str, ...] = (
     "technical writer", "solutions engineer", "sales engineer", "customer success engineer",
     "program manager", "associate product manager", "ux researcher",
 )
-QUERIES: tuple[str, ...] = TECH_QUERIES + PRODUCT_QUERIES
+QUERIES: tuple[str, ...] = TECH_QUERIES + (PRODUCT_QUERIES if "product" in settings.allowed_families else ())
 
-# India-heavy plan: (location, queries, max_pages). India gets every query with
-# deep paging; the US only a short core list (US rows are capped at ~10% anyway).
-US_QUERIES: tuple[str, ...] = (
-    "software engineer", "data engineer", "machine learning engineer", "devops engineer",
-    "security engineer", "product manager",
+# Balanced plan (location, queries, max_pages): the pool targets US and IN
+# equally (COUNTRY_TARGETS 4000 / 4000) and Europe at half that, so the US and
+# India get every tech query with the same paging and Europe a core list.
+EU_QUERIES: tuple[str, ...] = (
+    "software engineer", "backend developer", "frontend developer", "full stack developer",
+    "data engineer", "data scientist", "machine learning engineer", "devops engineer",
+    "site reliability engineer", "cloud engineer", "security engineer", "senior software engineer",
 )
+US_QUERIES = TECH_QUERIES  # kept for backwards compatibility
 PLAN: tuple[tuple[str, tuple[str, ...], int], ...] = (
-    ("India", QUERIES, 8),
-    ("United States", US_QUERIES, 2),
+    ("United States", TECH_QUERIES, 5),
+    ("India", TECH_QUERIES, 5),
+    ("European Union", EU_QUERIES, 3),
 )
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -136,7 +140,7 @@ def card_to_row(card: dict) -> dict | None:
     if country not in settings.countries:
         return None
     family, category = classify_role(card["title"])
-    if settings.role_filter and family not in ("tech", "product"):
+    if settings.role_filter and family not in settings.allowed_families:
         return None
     posted = parse_posted_at(card.get("posted") or None)
     return {
@@ -321,7 +325,7 @@ async def run_linkedin(
 ) -> dict:
     if plan is None:
         if queries is None and locations is None:
-            plan = PLAN                      # India-heavy tech + product plan
+            plan = PLAN                      # balanced US / IN / EU tech plan
         else:  # explicit override (tests / CLI --limit-queries)
             plan = tuple((loc, queries or QUERIES, max_pages) for loc in (locations or LOCATIONS))
     ordinal = datetime.now(timezone.utc).toordinal()

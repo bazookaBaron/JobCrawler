@@ -43,6 +43,33 @@ def _csv_lower(name: str, default: str) -> tuple[str, ...]:
     return tuple(part.strip().lower() for part in raw.split(",") if part.strip())
 
 
+# Country codes the pipeline knows (src/pgpipe/country.py). 'other' is never stored.
+KNOWN_COUNTRIES = ("US", "IN", "EU")
+
+
+def parse_country_map(raw: str) -> dict[str, int]:
+    """'US=4000,IN=4000,eu=2000' -> {'US': 4000, 'IN': 4000, 'EU': 2000}.
+    Unknown codes and malformed / negative parts are ignored."""
+    out: dict[str, int] = {}
+    for part in (raw or "").split(","):
+        key, sep, val = part.partition("=")
+        key = key.strip().upper()
+        if not sep or key not in KNOWN_COUNTRIES:
+            continue
+        try:
+            n = int(val.strip())
+        except ValueError:
+            continue
+        if n >= 0:
+            out[key] = n
+    return out
+
+
+def _country_map(name: str, default: str) -> dict[str, int]:
+    raw = os.environ.get(name, "").strip()
+    return parse_country_map(raw) if raw else parse_country_map(default)
+
+
 @dataclass(frozen=True)
 class Settings:
     # Supabase Postgres — the ONLY external dependency. No REDIS_URL anymore.
@@ -107,19 +134,39 @@ class Settings:
     )
 
     # Location gate at ingest: only postings classified into these countries
-    # (src/pgpipe/country.py) are stored. Unclassifiable / 'other' are dropped.
+    # (src/pgpipe/country.py: US | IN | EU) are stored. Unclassifiable /
+    # 'other' are always dropped. Unknown codes in the env are ignored.
     countries: tuple[str, ...] = tuple(
-        c.upper() for c in _csv_lower("PGPIPE_COUNTRIES", "us,in")
+        c.upper() for c in _csv_lower("PGPIPE_COUNTRIES", "us,in,eu") if c.upper() in KNOWN_COUNTRIES
     )
 
-    # Pool mix (enforced by `jobs finalize` / cleanup.enforce_mix and gated at
-    # ingest): tech roles are all kept; product-associated roles are capped at
-    # `product_share` of stored rows and US rows at `us_share` (newest first);
-    # 'other' (non-tech corporate) roles are dropped. Set a share to 0 to disable
-    # that cap; ROLE_FILTER=0 disables the role drop + product cap.
+    # Role gate (ingest + `jobs finalize` / cleanup.enforce_mix): the pool is
+    # TECH-ONLY by default — role_family must be 'tech' (src/pgpipe/role_
+    # classify.py, aligned with the webapp's strict techTitles.js filter).
+    # PRODUCT_SHARE > 0 re-admits product-associated roles capped at that share
+    # of stored rows (newest first); 0 (default) drops them. ROLE_FILTER=0
+    # disables the role gate entirely.
     role_filter: bool = os.environ.get("ROLE_FILTER", "1").strip().lower() not in ("0", "false", "no")
-    product_share: float = _float("PRODUCT_SHARE", 0.10)
-    us_share: float = _float("US_SHARE", 0.10)
+    product_share: float = _float("PRODUCT_SHARE", 0.0)
+
+    # Per-country pool targets (open rows). COUNTRY_TARGETS are minimums the
+    # crawl budget works toward (boards that yield an under-target country are
+    # claimed first); a country is never trimmed because ANOTHER country is
+    # large. COUNTRY_CEILINGS are optional per-country maxima: only above its
+    # own ceiling is a country trimmed (oldest posted_at first). A missing or 0
+    # ceiling means "no ceiling"; a ceiling below the target is raised to it.
+    country_targets: dict = None  # type: ignore[assignment]  # set in __post_init__
+    country_ceilings: dict = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        targets = _country_map("COUNTRY_TARGETS", "US=4000,IN=4000,EU=2000")
+        ceilings = _country_map("COUNTRY_CEILINGS", "US=6000,IN=6000,EU=3000")
+        object.__setattr__(self, "country_targets", targets)
+        object.__setattr__(self, "country_ceilings", normalize_ceilings(targets, ceilings))
+
+    @property
+    def allowed_families(self) -> tuple[str, ...]:
+        return ("tech", "product") if self.product_share > 0 else ("tech",)
 
     # DB size guard: once pg_database_size() exceeds this many MB, ingest stops
     # INSERTing new rows (existing rows still get last_seen_at refreshed).
@@ -162,6 +209,11 @@ class Settings:
                 "crawler/.env.local (see .env.local.example) or the CI secret."
             )
         return self.database_url
+
+
+def normalize_ceilings(targets: dict[str, int], ceilings: dict[str, int]) -> dict[str, int]:
+    """Drop 0 ('no ceiling') entries and lift any ceiling below its target."""
+    return {cc: max(v, targets.get(cc, 0)) for cc, v in ceilings.items() if v > 0}
 
 
 settings = Settings()

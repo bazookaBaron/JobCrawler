@@ -174,8 +174,13 @@ _TOUCH = (
 
 
 def keep_country(country: str | None) -> bool:
-    """Location gate: only postings classified into settings.countries (IN/US)."""
+    """Location gate: only postings classified into settings.countries (US/IN/EU)."""
     return country in settings.countries
+
+
+def keep_role(role_family: str | None) -> bool:
+    """Role gate: tech only by default (product too when PRODUCT_SHARE > 0)."""
+    return (not settings.role_filter) or role_family in settings.allowed_families
 
 
 async def _discover(monitor_type: str, board_dict: dict, http: httpx.AsyncClient):
@@ -225,6 +230,9 @@ async def crawl_board(
 
     jobs = _rows_from_result(result)
     records: list[tuple] = []
+    # Per-country count of in-window postings this board would yield (before the
+    # ceiling gate) -> job_board.country_yield, used by the queue's deficit boost.
+    yield_by_country: dict[str, int] = {}
     dropped = 0
     dropped_country = 0
     dropped_mix = 0
@@ -238,15 +246,16 @@ async def crawl_board(
             continue
         if rec[15] is not None and _aware(rec[15]) < oldest:  # rec[15]=posted_at
             continue
-        if not keep_country(rec[14]):  # rec[14]=country; IN/US only
+        if not keep_country(rec[14]):  # rec[14]=country; US/IN/EU only ('other' dropped)
             dropped_country += 1
             continue
-        if settings.role_filter and rec[16] not in ("tech", "product"):  # non-tech corporate role
+        if not keep_role(rec[16]):  # rec[16]=role_family; tech only by default
             dropped += 1
             continue
         if TECH_ONLY and not is_tech_role(rec[5], rec[11]):  # legacy strict filter (env PGPIPE_TECH_ONLY)
             dropped += 1
             continue
+        yield_by_country[rec[14]] = yield_by_country.get(rec[14], 0) + 1
         if mix is not None and not mix.allow(rec[16], rec[14], rec[15]):  # at product/US cap & older than kept rows
             dropped_mix += 1
             continue
@@ -266,10 +275,10 @@ async def crawl_board(
             UPDATE job_board
             SET last_attempt_at = now(), last_success_at = now(),
                 last_error = NULL, consecutive_failures = 0,
-                last_job_count = $2, updated_at = now()
+                last_job_count = $2, country_yield = $3::jsonb, updated_at = now()
             WHERE board_slug = $1
             """,
-            board["board_slug"], len(records),
+            board["board_slug"], len(records), json.dumps(yield_by_country),
         )
     return {
         "upserted": 0 if blocked else len(records),

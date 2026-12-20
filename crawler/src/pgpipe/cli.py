@@ -124,14 +124,19 @@ async def _cmd_finalize() -> int:
         healthy = await cleanup.crawl_healthy(pool)            # no healthy crawl in 24h -> no hard-delete
         deleted = await cleanup.hard_delete_stale(pool)
         pruned = await cleanup.prune_per_company(pool)
-        reclassified = await cleanup.reclassify(pool)          # legacy rows without role_family
-        mix = await cleanup.enforce_mix(pool)                  # role / country drop + 90/10 caps
+        # re-run the (strict, webapp-aligned) role classifier on every row; only
+        # changed verdicts are written. Then legacy 'other'/NULL country rows get
+        # the US/IN/EU classifier again before enforce_mix drops what is left.
+        reclassified = await cleanup.reclassify(pool, only_null=False)
+        recountried = await cleanup.reclassify_country(pool)
+        mix = await cleanup.enforce_mix(pool)                  # non-tech / other-country drop + per-country ceilings
         purged = await pg_queue.purge_finished(pool)
     finally:
         await pool.close()
     _p({"finalize": "ok", "closed": closed, "deleted_old": deleted,
         "hard_delete_skipped": not healthy, "pruned": pruned,
-        "reclassified": reclassified, "mix": mix, "queue_purged": purged})
+        "reclassified": reclassified, "recountried": recountried, "mix": mix,
+        "queue_purged": purged})
     return 0
 
 
@@ -172,14 +177,16 @@ async def _cmd_linkedin(max_pages: int, limit_queries: int | None, minutes: floa
 
 
 async def _cmd_reclassify(all_rows: bool, enforce: bool, dry_run: bool) -> int:
-    """Backfill role_family/role_category (and optionally apply the pool rules
-    now: drop other-role / non-IN-US rows, trim product and US to their caps)."""
+    """Backfill role_family/role_category + country (and optionally apply the
+    pool rules now: drop non-tech / non-US-IN-EU rows, trim countries above
+    their COUNTRY_CEILINGS)."""
     pool = await connect()
     try:
         await apply_schema(pool)
         out: dict = {"before": await cleanup.mix_counts(pool)}
         if not dry_run:
             out["reclassified"] = await cleanup.reclassify(pool, only_null=not all_rows)
+            out["recountried"] = await cleanup.reclassify_country(pool)
         if enforce:
             out["enforce"] = await cleanup.enforce_mix(pool, dry_run=dry_run)
         out["after"] = await cleanup.mix_counts(pool)

@@ -57,6 +57,13 @@ CREATE INDEX IF NOT EXISTS job_board_company_idx ON {{SCHEMA}}.job_board(company
 ALTER TABLE {{SCHEMA}}.job_board
     ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'csv';
 
+-- Per-country count of in-window tech postings the board's last successful
+-- crawl yielded, e.g. {"US": 12, "EU": 3} (written by ingest.crawl_board).
+-- The queue claims boards that yield an under-target country first
+-- (queue.boost_order); NULL = never crawled since this column existed.
+ALTER TABLE {{SCHEMA}}.job_board
+    ADD COLUMN IF NOT EXISTS country_yield jsonb;
+
 -- --- work queue (Postgres replaces Upstash Redis) ----------------------
 -- One row per board per crawl cycle. Claimed with
 --   SELECT ... FOR UPDATE SKIP LOCKED
@@ -133,14 +140,40 @@ ALTER TABLE {{SCHEMA}}.job_posting
 CREATE INDEX IF NOT EXISTS job_posting_seniority_idx ON {{SCHEMA}}.job_posting(seniority);
 
 -- country bucket derived offline (no geocoding API) from location/locations
--- at ingest (src/pgpipe/country.py): 'US' | 'IN' | 'other'. No backfill for
--- pre-existing rows — at 1-day retention every row churns out and gets
--- replaced by a freshly-classified row within a day anyway.
+-- at ingest (src/pgpipe/country.py): 'US' | 'IN' | 'EU' (Europe: EU-27 + UK,
+-- CH, NO, IS). Anything else ('other') is dropped at ingest and never stored.
 ALTER TABLE {{SCHEMA}}.job_posting
     ADD COLUMN IF NOT EXISTS country text
-    CHECK (country IS NULL OR country IN ('US', 'IN', 'other'));
--- The webapp filters `WHERE country IN ('US','IN')` on every jobs-board
--- request; partial index on the open set keeps that fast.
+    CHECK (country IS NULL OR country IN ('US', 'IN', 'EU'));
+-- Migration (2026-12, US/IN/EU pool): older databases carry the inline check
+-- ('US','IN','other'). Replace it with a named one allowing 'EU' and no
+-- longer 'other'; legacy 'other' rows are deleted first (they were never
+-- shown — the webapp filters on country). Runs once: guarded on the new name.
+DO $country_chk$
+DECLARE r record;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = '{{SCHEMA}}.job_posting'::regclass
+          AND conname = 'job_posting_country_chk'
+    ) THEN
+        DELETE FROM {{SCHEMA}}.job_posting
+        WHERE country IS NOT NULL AND country NOT IN ('US', 'IN', 'EU');
+        FOR r IN
+            SELECT conname FROM pg_constraint
+            WHERE conrelid = '{{SCHEMA}}.job_posting'::regclass
+              AND contype = 'c'
+              AND pg_get_constraintdef(oid) ILIKE '%country%'
+        LOOP
+            EXECUTE format('ALTER TABLE {{SCHEMA}}.job_posting DROP CONSTRAINT %I', r.conname);
+        END LOOP;
+        ALTER TABLE {{SCHEMA}}.job_posting ADD CONSTRAINT job_posting_country_chk
+            CHECK (country IS NULL OR country IN ('US', 'IN', 'EU'));
+    END IF;
+END
+$country_chk$;
+-- The webapp filters `WHERE country IN (...)` on every jobs-board request;
+-- partial index on the open set keeps that fast.
 CREATE INDEX IF NOT EXISTS job_posting_country_idx
     ON {{SCHEMA}}.job_posting(country) WHERE status = 'open';
 
@@ -162,7 +195,8 @@ CREATE INDEX IF NOT EXISTS job_posting_posted_at_idx
     ON {{SCHEMA}}.job_posting(posted_at DESC, id DESC) WHERE status = 'open';
 
 -- Role mix classifier output (src/pgpipe/role_classify.py), set at ingest:
--- role_family 'tech' | 'product' ('other' rows are dropped); role_category is
+-- role_family 'tech' (tech-only pool; 'product' only when PRODUCT_SHARE > 0,
+-- 'other' rows are dropped); role_category is
 -- the finer chart label (Software engineering, Data / ML / AI, ...).
 ALTER TABLE {{SCHEMA}}.job_posting ADD COLUMN IF NOT EXISTS role_family text;
 ALTER TABLE {{SCHEMA}}.job_posting ADD COLUMN IF NOT EXISTS role_category text;

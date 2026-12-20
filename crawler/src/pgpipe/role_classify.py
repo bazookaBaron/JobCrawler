@@ -10,6 +10,13 @@
   other    everything else (sales, HR, finance, ops, legal, ...). Dropped at
            ingest.
 
+The 'tech' family is authoritative = the webapp's strict filter
+(tech_filter.is_tech_title, a port of Pandora frontend/lib/techTitles.js): a
+title is 'tech' iff it passes that filter, so the crawler stores exactly what
+the jobs board shows. The regexes below only pick the chart category and the
+product / other split for non-tech titles (product is dropped too unless
+PRODUCT_SHARE > 0).
+
 `classify_role(title, department)` -> (family, category) where family is one of
 the above and category a finer label used by the analytics charts
 (None for 'other'). Pure regex on the lowercase title (department is only a
@@ -18,6 +25,8 @@ tie-breaker for bare "Program/Project Manager"). No network, O(1).
 from __future__ import annotations
 
 import re
+
+from src.pgpipe.tech_filter import is_tech_title
 
 FAMILIES = ("tech", "product", "other")
 
@@ -161,10 +170,20 @@ _SOFT_HINT = _c(r"\b(software|data|cloud|developer|firmware|embedded|ai|ml|devop
 
 
 def classify_role(title: str | None, department: str | None = None) -> tuple[str, str | None]:
-    """(family, category). family in {'tech','product','other'}."""
+    """(family, category). family in {'tech','product','other'}; 'tech' iff the
+    title passes the webapp's strict filter (is_tech_title)."""
     t = (title or "").strip().lower()
     if not t:
         return "other", None
+    if is_tech_title(t):
+        return "tech", _category_tech(t)
+    fam, cat = _classify_legacy(t, department)
+    if fam == "tech":           # regex-tech but not shown by the webapp ("Security Analyst")
+        return "other", None
+    return fam, cat
+
+
+def _classify_legacy(t: str, department: str | None) -> tuple[str, str | None]:
     # 0. product marketing / sales ops etc. are corporate, never product-associated
     if re.search(r"\bproduct marketing\b|\bmarketing\b.*\bmanager\b|\bsales (operations|ops)\b", t) and not _ENG_WORD.search(t):
         return "other", None

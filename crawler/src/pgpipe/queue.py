@@ -21,10 +21,22 @@ _CLAIM_SELECT = """
     FROM crawl_queue q
     JOIN job_board b ON b.board_slug = q.board_slug
     WHERE q.status = 'pending'{extra}{shard}
-    ORDER BY q.id
+    ORDER BY {order}q.id
     FOR UPDATE OF q SKIP LOCKED
     LIMIT 1
 """
+
+
+def boost_order(param: int) -> str:
+    """Country-deficit boost: boards whose last crawl yielded postings in any
+    under-target country (job_board.country_yield, written by ingest), or that
+    have no yield history yet, are claimed before the rest. `param` is the
+    positional index of the text[] of deficit country codes. Both groups keep
+    FIFO order inside, and nothing is skipped — only the order changes."""
+    return (
+        f"(b.country_yield IS NULL OR COALESCE((SELECT sum((b.country_yield->>c)::int) "
+        f"FROM unnest(${int(param)}::text[]) AS c), 0) > 0) DESC, "
+    )
 _ONLY_PRIORITY = " AND b.monitor_type = ANY($1::text[])"
 _NON_PRIORITY = " AND NOT (b.monitor_type = ANY($1::text[]))"
 
@@ -114,32 +126,44 @@ async def enqueue_due(pool: asyncpg.Pool, shard: tuple[int, int] | None = None) 
     return int(row or 0)
 
 
-def _claim_plan(shard: tuple[int, int] | None = None) -> tuple[tuple[str, list], ...]:
+def _claim_plan(
+    shard: tuple[int, int] | None = None, boost: list[str] | None = None,
+) -> tuple[tuple[str, list], ...]:
     """Which SELECT(s) to try, in order. With priority weighting on, pick a
     preferred group per call (priority vs. the long tail) by weight, and keep
-    the other as a fallback so neither group starves when one drains."""
+    the other as a fallback so neither group starves when one drains. `boost`
+    (countries under their COUNTRY_TARGETS) orders boards that yield those
+    countries first inside each group."""
     sc = shard_clause(shard)
     prio = list(settings.priority_monitor_types)
     weight = settings.priority_weight
+    boost = sorted({c for c in (boost or []) if c in ("US", "IN", "EU")})
     if not prio or not (0.0 < weight < 1.0):
-        return ((_CLAIM_SELECT.format(extra="", shard=sc), []),)
+        if boost:
+            return ((_CLAIM_SELECT.format(extra="", shard=sc, order=boost_order(1)), [boost]),)
+        return ((_CLAIM_SELECT.format(extra="", shard=sc, order=""), []),)
     if random.random() < weight:
         first, second = _ONLY_PRIORITY, _NON_PRIORITY
     else:
         first, second = _NON_PRIORITY, _ONLY_PRIORITY
+    order = boost_order(2) if boost else ""
+    params: list = [prio, boost] if boost else [prio]
     return (
-        (_CLAIM_SELECT.format(extra=first, shard=sc), [prio]),
-        (_CLAIM_SELECT.format(extra=second, shard=sc), [prio]),
+        (_CLAIM_SELECT.format(extra=first, shard=sc, order=order), params),
+        (_CLAIM_SELECT.format(extra=second, shard=sc, order=order), params),
     )
 
 
-async def claim_one(pool: asyncpg.Pool, shard: tuple[int, int] | None = None) -> asyncpg.Record | None:
+async def claim_one(
+    pool: asyncpg.Pool, shard: tuple[int, int] | None = None, boost: list[str] | None = None,
+) -> asyncpg.Record | None:
     """Atomically claim a pending task (biased toward settings.priority_
-    monitor_types — see _claim_plan). Returns the board row joined with
-    job_board, or None when the queue is drained."""
+    monitor_types and, when `boost` is given, toward boards yielding
+    under-target countries — see _claim_plan). Returns the board row joined
+    with job_board, or None when the queue is drained."""
     async with pool.acquire() as conn, conn.transaction():
         task = None
-        for sql, params in _claim_plan(shard):
+        for sql, params in _claim_plan(shard, boost):
             task = await conn.fetchrow(sql, *params)
             if task is not None:
                 break

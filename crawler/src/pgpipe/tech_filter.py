@@ -76,3 +76,70 @@ def is_tech_role(title: str | None, department: str | None = None) -> bool:
     if any(p.search(text) for p in _BLOCK):
         return False
     return any(p.search(text) for p in _ALLOW)
+
+
+# --- strict webapp filter (port of Pandora frontend/lib/techTitles.js) -------
+# The jobs board only SHOWS titles that pass this filter (PostgREST `imatch`
+# on TECH_INCLUDE_RE / TECH_EXCLUDE_RE), so the crawler stores the same set:
+# role_classify.classify_role() marks a title 'tech' only when it passes here.
+# Keep the word lists in sync with techTitles.js (plain words / phrases only).
+_W_INCLUDE = [
+    "engineer", "engineering manager", "manager,? engineering", "developer", "programmer", "software", "swe", "sde",
+    "sde[- ]?[1-3]", "sdet", "mts", "member of (the )?technical staff", "devops", "devsecops", "mlops", "sre",
+    "site reliability", "architect", "(data|applied|research|ml|machine learning|ai|computer vision|nlp) scientist",
+    "data science", "research engineer", "machine learning", "ml", "ai", "deep learning", "computer vision", "nlp",
+    "llm", "tech(nical)? lead", "dba", "database administrator", "pentester", "penetration", "red team",
+]
+_W_EXCLUDE = [
+    "product (manager|management|owner|lead|director|operations|analyst|specialist|trainer|support|marketing|design(er)?)",
+    "group product", "associate product", "technical product", "program manager", "technical program", "tpm",
+    "project (manager|coordinator|lead)", "scrum master", "delivery (manager|lead)", "business develop", "business analyst",
+    # low-code / packaged-app roles
+    "power (platform|apps|automate|bi)", "sharepoint", "dynamics( 365)?", "low[- ]?code", "no[- ]?code", "rpa", "uipath",
+    "blue prism", "salesforce", "servicenow", "sap", "workday (integration|hcm|financials)", "oracle (ebs|apps|fusion|hcm)",
+    "tableau", "qlik", "pega", "appian", "outsystems", "mendix", "guidewire",
+    # non-tech roles
+    "technical writ", "writer", "copywrit", "journalist", "recruit", "talent", "sourcer", "human resources",
+    "people (partner|operations|ops)", "account (executive|manager)", "customer success", "customer support",
+    "support (specialist|representative|agent|engineer)", "help ?desk", "seo", "social media", "community manager",
+    "designer", "ux writer", "counsel", "paralegal", "accountant", "receptionist", "administrative", "executive assistant",
+    "office manager", "teacher", "tutor", "instructor", "trainer", "nurse", "mechanical", "civil", "chemical", "electrical",
+    "hvac", "structural", "field (service|engineer|technician)", "technician", "process engineer", "construction",
+    "sales engineer", "pre-?sales", "solutions? consultant", "implementation (specialist|consultant|engineer)",
+    "technical (support|account|recruiter|marketing)", "marketing engineer", "operations (associate|coordinator)", "driver",
+    "mechanic", "welder", "electrician", "desktop support", "it support", "network support", "customer engineer",
+    "prompt engineer", "annotator", "data entry", "platform support",
+]
+_W_SOFT = [
+    "analyst", "consultant", "sales", "marketing", "tax", "pharma", "clinical", "content", "editor", "legal", "finance",
+    "accounting", "payroll", "audit(or)?", "compliance", "procurement", "supply chain", "logistics", "warehouse",
+    "facilities", "brand", "manufacturing", "industrial", "maintenance", "hr",
+]
+_W_STRONG = [
+    "software", "sde", "sde[- ]?[1-3]", "swe", "sdet", "developer", "programmer", "full[- ]?stack", "back[- ]?end",
+    "front[- ]?end", "data engineer", "(ml|machine learning|ai) engineer", "devops", "sre", "site reliability", "mts",
+    "member of (the )?technical staff",
+]
+# Stems match as word prefixes ("recruit" -> Recruiter); everything else is a whole word/phrase.
+_W_STEMS = {"penetration", "recruit", "copywrit", "technical writ", "sourcer", "journalist", "paralegal"}
+
+
+def _alt(words: list[str]) -> str:
+    stems = [w for w in words if w in _W_STEMS]
+    rest = [w for w in words if w not in _W_STEMS]
+    return rf"\b({'|'.join(stems)})|\b({'|'.join(rest)})\b"
+
+
+TECH_INCLUDE_RE = re.compile(_alt(_W_INCLUDE), re.I)
+TECH_EXCLUDE_RE = re.compile(
+    _alt(_W_EXCLUDE) + rf"|^(?!.*\b({'|'.join(_W_STRONG)})\b).*\b({'|'.join(_W_SOFT)})\b", re.I
+)
+
+
+def is_tech_title(title: str | None) -> bool:
+    """Same verdict as the webapp's isTechTitle(): names an engineering role and
+    hits no exclusion (product / program / low-code / non-tech functions)."""
+    t = (title or "").strip()
+    if not t:
+        return False
+    return bool(TECH_INCLUDE_RE.search(t)) and not TECH_EXCLUDE_RE.search(t)

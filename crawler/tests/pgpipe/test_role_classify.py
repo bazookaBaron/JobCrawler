@@ -7,14 +7,15 @@ from src.pgpipe.role_classify import classify_role
     ("Senior Software Engineer", "tech"), ("Backend Developer", "tech"), ("Staff Frontend Engineer", "tech"),
     ("Android Developer", "tech"), ("Data Scientist II", "tech"), ("Machine Learning Engineer", "tech"),
     ("Site Reliability Engineer", "tech"), ("DevOps Engineer", "tech"), ("Cloud Platform Engineer", "tech"),
-    ("Security Engineer", "tech"), ("Cyber Security Analyst", "tech"), ("QA Engineer", "tech"),
+    ("Security Engineer", "tech"), ("Cyber Security Analyst", "other"), ("QA Engineer", "tech"),
     ("SDET", "tech"), ("Embedded Firmware Engineer", "tech"), ("Network Engineer", "tech"),
-    ("Solutions Architect", "tech"), ("Engineering Manager", "tech"), ("Director of Engineering", "tech"),
+    ("Solutions Architect", "tech"), ("Engineering Manager", "tech"),
+    ("Director of Engineering", "other"),  # webapp techTitles.js has no bare "engineering" include
     ("Software Engineering Intern", "tech"), ("Principal Engineer", "tech"), ("Data Engineer", "tech"),
     ("Product Security Engineer", "tech"), ("Member of Technical Staff", "tech"),
     ("Product Manager", "product"), ("Senior Product Owner", "product"), ("Technical Program Manager", "product"),
     ("Product Manager, Machine Learning", "product"), ("UX Designer", "product"), ("Product Designer", "product"),
-    ("Business Analyst", "product"), ("Technical Writer", "product"), ("Solutions Engineer", "product"),
+    ("Business Analyst", "product"), ("Technical Writer", "product"), ("Solutions Engineer", "tech"),
     ("Sales Engineer", "product"), ("Customer Success Engineer", "product"), ("Engineering Program Manager", "product"),
     ("Account Executive", "other"), ("Sales Manager", "other"), ("Recruiter", "other"), ("Financial Analyst", "other"),
     ("HR Business Partner", "other"), ("Product Marketing Manager", "other"), ("Mechanical Engineer", "other"),
@@ -26,16 +27,14 @@ def test_classify(title, fam):
     assert classify_role(title)[0] == fam, classify_role(title)
 
 
-def test_mix_caps_and_gate():
+def test_product_cap_and_gate():
     from datetime import datetime, timedelta, timezone
-    from types import SimpleNamespace
 
-    from src.pgpipe import cleanup
-    from src.pgpipe.cleanup import MixGate, mix_caps
+    from src.pgpipe.cleanup import MixGate, product_cap
 
-    # 10% shares: product <= tech/9, US <= india/9
-    assert mix_caps(900, 900) == (100, 100)
-    assert mix_caps(0, 0) == (0, 0)
+    assert product_cap(900, 0.10) == 100      # product <= 10% of stored rows
+    assert product_cap(900, 0.0) == 0         # PRODUCT_SHARE=0 -> tech-only
+    assert product_cap(0, 0.10) == 0
 
     g = MixGate(None)
     newer = datetime.now(timezone.utc)
@@ -44,4 +43,4 @@ def test_mix_caps_and_gate():
     assert g.allow("tech", "IN", older)              # uncapped class always passes
     assert not g.allow("product", "IN", older)       # at cap and older than the kept rows
     assert g.allow("product", "IN", newer)           # newer than boundary
-    assert not g.allow("tech", "US", newer)          # US cap is 0
+    assert not g.allow("tech", "US", newer)          # US ceiling is 0
