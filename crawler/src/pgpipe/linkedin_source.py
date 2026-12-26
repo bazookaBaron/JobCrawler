@@ -35,6 +35,7 @@ from src.pgpipe.config import settings
 from src.pgpipe.country import classify_country
 from src.pgpipe.cleanup import MixGate
 from src.pgpipe.dbguard import SizeGuard
+from src.pgpipe.job_index import IndexWriter
 from src.pgpipe.role_classify import classify_role
 from src.pgpipe.posted_at import parse_posted_at
 from src.pgpipe.seniority import seniority_of
@@ -130,7 +131,15 @@ def parse_cards(page: str) -> list[dict]:
 
 def card_to_row(card: dict) -> dict | None:
     """Card -> row dict ready for upsert, or None if it must be dropped
-    (no title/company, or location not in settings.countries)."""
+    (no title/company, location not in settings.countries, or role gate)."""
+    row = card_to_any_row(card)
+    if row and settings.role_filter and row["role_family"] not in settings.allowed_families:
+        return None
+    return row
+
+
+def card_to_any_row(card: dict) -> dict | None:
+    """card_to_row without the role gate (the all-roles index keeps every role)."""
     if not (card.get("id") and card.get("title") and card.get("company")):
         return None
     slug = company_slug_of(card["company"])
@@ -140,8 +149,6 @@ def card_to_row(card: dict) -> dict | None:
     if country not in settings.countries:
         return None
     family, category = classify_role(card["title"])
-    if settings.role_filter and family not in settings.allowed_families:
-        return None
     posted = parse_posted_at(card.get("posted") or None)
     return {
         "role_family": family,
@@ -322,6 +329,7 @@ async def run_linkedin(
     client: httpx.AsyncClient | None = None,
     sleep=asyncio.sleep,
     guard: SizeGuard | None = None,
+    index: IndexWriter | None = None,
 ) -> dict:
     if plan is None:
         if queries is None and locations is None:
@@ -356,15 +364,20 @@ async def run_linkedin(
                     cards = parse_cards(html) if html else []
                     await mix.refresh()
                     batch = []
+                    all_roles = []
                     for c in cards:
                         if c["id"] in seen_ids:
                             continue
                         seen_ids.add(c["id"])
                         cards_seen += 1
+                        if index is not None and (any_row := card_to_any_row(c)):
+                            all_roles.append(any_row)
                         r = card_to_row(c)
                         if r and mix.allow(r["role_family"], r["country"], r["posted_at"]):
                             batch.append(r)
                     kept += len(batch)
+                    if index is not None:
+                        index.record_rows(all_roles, "linkedin")
                     if batch:
                         res = await store_rows(pool, batch, guard)
                         for k in totals:

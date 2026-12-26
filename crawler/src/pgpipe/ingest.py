@@ -15,6 +15,7 @@ from src.core.monitors import BoardGoneError, DiscoveredJob, get_discoverer
 from src.pgpipe.config import settings
 from src.pgpipe.country import classify_country
 from src.pgpipe.dbguard import SizeGuard
+from src.pgpipe.job_index import IndexWriter
 from src.pgpipe.monitors_icims import discover_icims
 from src.pgpipe.monitors_workable import discover_workable
 from src.pgpipe.monitors_workday import discover_workday
@@ -201,11 +202,14 @@ async def crawl_board(
     pool: asyncpg.Pool, board: asyncpg.Record, http: httpx.AsyncClient,
     guard: SizeGuard | None = None,
     mix: MixGate | None = None,
+    index: IndexWriter | None = None,
 ) -> dict[str, int]:
     """Fetch + upsert one board. Returns {"upserted", "dropped_nontech",
     "dropped_country", "suppressed"}.
     Raises on failure (caller records + retries via the queue).
-    BoardGoneError disables the board."""
+    BoardGoneError disables the board.
+    `index` (off by default) also gets every in-window US/IN/EU posting of ANY
+    role; it never raises and never changes what goes into Postgres."""
     monitor_type = board["monitor_type"]
     cfg = board["monitor_config"]
     if isinstance(cfg, str):
@@ -220,6 +224,8 @@ async def crawl_board(
     try:
         result = await _discover(monitor_type, board_dict, http)
     except BoardGoneError as gone:
+        if index is not None:
+            index.record_board(board, [])
         async with pool.acquire() as conn:
             await conn.execute(
                 "UPDATE job_board SET is_enabled=false, last_error=$2, "
@@ -230,6 +236,7 @@ async def crawl_board(
 
     jobs = _rows_from_result(result)
     records: list[tuple] = []
+    all_roles: list[tuple] = []
     # Per-country count of in-window postings this board would yield (before the
     # ceiling gate) -> job_board.country_yield, used by the queue's deficit boost.
     yield_by_country: dict[str, int] = {}
@@ -249,6 +256,7 @@ async def crawl_board(
         if not keep_country(rec[14]):  # rec[14]=country; US/IN/EU only ('other' dropped)
             dropped_country += 1
             continue
+        all_roles.append(rec)
         if not keep_role(rec[16]):  # rec[16]=role_family; tech only by default
             dropped += 1
             continue
@@ -260,6 +268,9 @@ async def crawl_board(
             dropped_mix += 1
             continue
         records.append(rec)
+
+    if index is not None:
+        index.record_board(board, all_roles, partial=bool(getattr(result, "truncated", False)))
 
     suppressed = 0
     blocked = bool(guard and records and await guard.refresh())

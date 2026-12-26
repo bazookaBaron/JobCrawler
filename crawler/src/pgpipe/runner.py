@@ -18,6 +18,7 @@ from src.pgpipe.cleanup import MixGate
 from src.pgpipe.dbguard import SizeGuard
 from src.pgpipe.http import make_client
 from src.pgpipe.ingest import crawl_board, record_board_failure
+from src.pgpipe.job_index import IndexWriter
 from src.pgpipe.throttle import Politeness
 
 
@@ -31,6 +32,7 @@ async def _worker(
     shard: tuple[int, int] | None = None,
     guard: SizeGuard | None = None,
     mix: MixGate | None = None,
+    index: IndexWriter | None = None,
 ) -> None:
     while time.monotonic() < deadline:
         boost = list(mix.deficits) if mix is not None else None  # under-target countries first
@@ -41,7 +43,7 @@ async def _worker(
         try:
             async with pol.slot(row["board_url"]):
                 res = await asyncio.wait_for(
-                    crawl_board(pool, row, http, guard, mix),
+                    crawl_board(pool, row, http, guard, mix, index),
                     timeout=settings.board_timeout_for(row["monitor_type"]),
                 )
             await with_retry(lambda: queue.finish_ok(pool, qid), what=f"{name}-finish")
@@ -64,6 +66,7 @@ async def run(
     time_budget_seconds: float,
     shard: tuple[int, int] | None = None,
     cleanup_after: bool = True,
+    index: IndexWriter | None = None,
 ) -> dict:
     """One bounded pass. `shard=(i, n)` crawls only boards whose hash falls in
     shard i of n (matrix jobs); `cleanup_after=False` skips close/delete/prune
@@ -94,7 +97,7 @@ async def run(
     try:
         await asyncio.gather(
             *[
-                _worker(f"w{i}", pool, http, pol, deadline, stats, shard, guard, mix)
+                _worker(f"w{i}", pool, http, pol, deadline, stats, shard, guard, mix, index)
                 for i in range(settings.concurrency)
             ]
         )

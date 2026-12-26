@@ -33,6 +33,15 @@
     jobs enrich-domains [--limit N] [--max-minutes M] [--max-requests R] [--dry-run]
                                  discover official domains for companies with open postings but no
                                  domain/logo (job-url hosts, then verified name/slug guesses)
+    jobs run / jobs linkedin --index-out FILE
+                                 also write every US/IN/EU posting of ANY role to a local shard
+                                 file for the all-roles index (default: $JOB_INDEX_OUT, off if empty)
+    jobs index-upload-shard --file FILE --label NAME
+    jobs index-fetch --dir DIR   previous index + this run's shard files from the private release
+    jobs index-merge --dir DIR   carry-over + 60% guard -> SQLite/FTS5 + manifest in DIR/out
+    jobs index-publish --dir DIR upload the index, then the manifest; keep the newest 3
+                                 (all index-* commands do nothing unless JOB_INDEX_REPO and
+                                  JOB_INDEX_TOKEN are set; index-merge needs neither)
     jobs stats                   row counts
 
 Clean re-scrape:  jobs migrate && jobs purge && jobs sync && jobs run --minutes 20
@@ -43,14 +52,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import csv
 import json
 import os
 import sys
 
 from datetime import datetime, timezone
+from pathlib import Path
 
-from src.pgpipe import board_import, cleanup, csv_sync, linkedin_source, queue as pg_queue, reliability
-from src.pgpipe.config import settings
+from src.pgpipe import (
+    board_import, cleanup, csv_sync, job_index, linkedin_source, queue as pg_queue, reliability,
+)
+from src.pgpipe.config import DATA_DIR, settings
 from src.pgpipe.db import apply_schema, connect
 from src.pgpipe.posted_at import parse_posted_at
 from src.pgpipe.runner import run as run_pass
@@ -97,17 +110,24 @@ async def _cmd_sync() -> int:
     return 0
 
 
-async def _cmd_run(minutes: float, shard_raw: str | None, cleanup_after: bool) -> int:
+async def _cmd_run(minutes: float, shard_raw: str | None, cleanup_after: bool,
+                   index_out: str | None = None) -> int:
     shard = pg_queue.parse_shard(shard_raw)
     if shard and settings.shard_stagger_seconds > 0:
         await asyncio.sleep(shard[0] * settings.shard_stagger_seconds)
+    index = job_index.IndexWriter(index_out) if index_out else None
     pool = await connect()
     try:
         summary = await run_pass(
-            pool, time_budget_seconds=minutes * 60.0, shard=shard, cleanup_after=cleanup_after
+            pool, time_budget_seconds=minutes * 60.0, shard=shard, cleanup_after=cleanup_after,
+            index=index,
         )
     finally:
+        if index:
+            index.close()
         await pool.close()
+    if index:
+        summary["job_index"] = index.summary()
     _p(summary)
     # fail loudly if the whole pass produced nothing but errors
     if summary["boards_attempted"] and summary["boards_ok"] == 0:
@@ -161,17 +181,22 @@ async def _cmd_import_boards(sqlite_path: str | None, json_dir: str | None,
 
 
 async def _cmd_linkedin(max_pages: int, limit_queries: int | None, minutes: float | None,
-                        window_hours: float) -> int:
+                        window_hours: float, index_out: str | None = None) -> int:
     queries = linkedin_source.QUERIES[:limit_queries] if limit_queries else None
     locations = ("India",) if limit_queries else None
+    index = job_index.IndexWriter(index_out) if index_out else None
     pool = await connect()
     try:
         summary = await linkedin_source.run_linkedin(
             pool, queries=queries, locations=locations, max_pages=max_pages, window_hours=window_hours,
-            time_budget_s=(minutes * 60.0) if minutes else None,
+            time_budget_s=(minutes * 60.0) if minutes else None, index=index,
         )
     finally:
+        if index:
+            index.close()
         await pool.close()
+    if index:
+        summary["job_index"] = index.summary()
     _p(summary)
     return 0
 
@@ -402,6 +427,53 @@ async def _cmd_enrich_domains(limit: int, max_minutes: float, max_requests: int,
     return 0
 
 
+async def _company_names() -> dict[str, str]:
+    """slug -> display name: data/companies.csv, overlaid with crawler.company
+    (one small read) when the database is configured and reachable."""
+    names: dict[str, str] = {}
+    try:
+        with (DATA_DIR / "companies.csv").open(encoding="utf-8", newline="") as fh:
+            names = {r["slug"]: r["name"] for r in csv.DictReader(fh) if r.get("name")}
+        if settings.database_url:
+            async with asyncio.timeout(90):
+                pool = await connect()
+                try:
+                    names.update({r["slug"]: r["name"]
+                                  for r in await pool.fetch("SELECT slug, name FROM company")})
+                finally:
+                    await pool.close()
+    except Exception as exc:  # noqa: BLE001 - names are cosmetic; slugs are the fallback
+        print(f"::warning::job-index: company names incomplete ({type(exc).__name__})", file=sys.stderr)
+    return names
+
+
+def _cmd_index(cmd: str, work: str | None = None, file: str | None = None,
+               label: str | None = None) -> int:
+    """index-* commands: exit 0 when switched off, 1 with an ::error:: on failure."""
+    try:
+        if cmd == "index-merge":
+            _p(job_index.merge(Path(work), asyncio.run(_company_names())))
+            return 0
+        cfg = job_index.settings_from_env()
+        if cfg is None:
+            _p({cmd: "skipped", "reason": "JOB_INDEX_REPO / JOB_INDEX_TOKEN not set"})
+            return 0
+        store = job_index.ReleaseStore(cfg)
+        if cmd == "index-upload-shard":
+            _p(job_index.upload_shard(store, Path(file), label))
+        elif cmd == "index-fetch":
+            _p(job_index.fetch(store, Path(work)))
+        else:
+            _p(job_index.publish(store, Path(work)))
+    except job_index.JobIndexError as exc:
+        print(f"::error::job-index: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # noqa: BLE001 - type only: keep request details out of public logs
+        print(f"::error::job-index: {cmd} failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
 async def _cmd_stats() -> int:
     pool = await connect()
     try:
@@ -442,6 +514,8 @@ def main() -> None:
     rp.add_argument("--no-cleanup", action="store_true",
                     help="skip close-stale / hard-delete / prune (use `jobs finalize`)")
     sub.add_parser("finalize")
+    index_out = os.environ.get("JOB_INDEX_OUT", "").strip() or None
+    rp.add_argument("--index-out", default=index_out, help="all-roles index shard file (default $JOB_INDEX_OUT)")
     ip = sub.add_parser("import-boards")
     ip.add_argument("--from-sqlite", default=None)
     ip.add_argument("--json", default=None, help="directory holding companies/top_companies/watchlist.json")
@@ -452,6 +526,12 @@ def main() -> None:
     lp.add_argument("--limit-queries", type=int, default=None)
     lp.add_argument("--minutes", type=float, default=None)
     lp.add_argument("--window-hours", type=float, default=24.0)
+    lp.add_argument("--index-out", default=index_out, help="all-roles index shard file (default $JOB_INDEX_OUT)")
+    up = sub.add_parser("index-upload-shard")
+    up.add_argument("--file", required=True)
+    up.add_argument("--label", required=True)
+    for name in ("index-fetch", "index-merge", "index-publish"):
+        sub.add_parser(name).add_argument("--dir", required=True)
     sub.add_parser("db-size")
     cp = sub.add_parser("close-stale")
     cp.add_argument("--days", type=int, default=None)
@@ -486,13 +566,14 @@ def main() -> None:
     elif args.cmd == "sync":
         rc = asyncio.run(_cmd_sync())
     elif args.cmd == "run":
-        rc = asyncio.run(_cmd_run(args.minutes, args.shard, not args.no_cleanup))
+        rc = asyncio.run(_cmd_run(args.minutes, args.shard, not args.no_cleanup, args.index_out))
     elif args.cmd == "finalize":
         rc = asyncio.run(_cmd_finalize())
     elif args.cmd == "import-boards":
         rc = asyncio.run(_cmd_import_boards(args.from_sqlite, args.json, args.statuses, args.dry_run))
     elif args.cmd == "linkedin":
-        rc = asyncio.run(_cmd_linkedin(args.max_pages, args.limit_queries, args.minutes, args.window_hours))
+        rc = asyncio.run(_cmd_linkedin(args.max_pages, args.limit_queries, args.minutes, args.window_hours,
+                                       args.index_out))
     elif args.cmd == "db-size":
         rc = asyncio.run(_cmd_db_size())
     elif args.cmd == "close-stale":
@@ -516,6 +597,10 @@ def main() -> None:
     elif args.cmd == "enrich-domains":
         rc = asyncio.run(_cmd_enrich_domains(args.limit, args.max_minutes, args.max_requests,
                                              min(max(args.concurrency, 1), 20), args.dry_run))
+    elif args.cmd == "index-upload-shard":
+        rc = _cmd_index(args.cmd, file=args.file, label=args.label)
+    elif args.cmd in ("index-fetch", "index-merge", "index-publish"):
+        rc = _cmd_index(args.cmd, work=args.dir)
     elif args.cmd == "stats":
         rc = asyncio.run(_cmd_stats())
     else:  # pragma: no cover
