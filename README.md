@@ -23,8 +23,7 @@ A trimmed, **$0-budget** job-posting crawler, adapted from the crawler of
   guard (`MAX_DB_MB`, default 420) stops inserting new rows when the DB is full.
   Every posting is tagged with a `seniority` bucket
   (intern/junior/mid/senior/staff/principal/unknown).
-- **Search + analytics** — Postgres FTS (`search/jobs_search.sql`) and a
-  `crawler.jobs_analytics()` RPC for the webapp analytics tab. No Typesense.
+- **Search** — Postgres FTS (`search/jobs_search.sql`). No Typesense.
 
 Nothing here touches the `resume-optimizer` repo.
 
@@ -44,7 +43,7 @@ job-crawler/
 │   └── pyproject.toml         + `jobs = "src.pgpipe.cli:main"`
 ├── .github/workflows/
 │   ├── crawl-jobs.yml         cron daily 13:00 IST: migrate -> sync -> crawl x8 shards + linkedin -> finalize (close 2d, delete 3d, prune)
-│   ├── cleanup-stale-jobs.yml cron daily: snapshot, then hard-delete postings unseen 3d (board-verified) / over 15d; skipped without a healthy crawl in 24h
+│   ├── cleanup-stale-jobs.yml hard-delete postings unseen 3d (board-verified) / over 15d; skipped without a healthy crawl in 24h
 │   └── market-report.yml      cron daily: market report -> report_daily / report_weekly
 ├── search/jobs_search.sql     FTS functions on crawler.job_posting
 ├── search/jobs_search.js      node-postgres / supabase-js wrappers
@@ -60,7 +59,7 @@ job-crawler/
 ## The `jobs` CLI
 
 ```
-uv run --no-sync jobs migrate                  schema + seniority col + jobs_analytics() (idempotent)
+uv run --no-sync jobs migrate                  schema + seniority col (idempotent)
 uv run --no-sync jobs purge                    TRUNCATE job_posting + reset crawl_queue (clean re-scrape)
 uv run --no-sync jobs sync                     data/*.csv -> crawler.company / job_board
 uv run --no-sync jobs run [--minutes 20]       one bounded crawl pass

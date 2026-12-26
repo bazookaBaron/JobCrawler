@@ -19,7 +19,7 @@ name: crawl-jobs
 # DB size guard: rows are lean (no descriptions). If pg_database_size exceeds
 # MAX_DB_MB (420) ingest stops INSERTing new rows (still refreshes last_seen_at).
 #
-# Retention (market snapshot -> close-stale -> hard-delete -> prune) lives ONLY in
+# Retention (close-stale -> hard-delete -> prune) lives ONLY in
 # finalize, so it always follows a crawl; cleanup-stale-jobs.yml is manual-only.
 # crawl-watchdog.yml re-dispatches this workflow when GitHub skips/delays the cron.
 #
@@ -271,10 +271,6 @@ jobs:
         run: |
           if uv run --no-sync jobs crawl-health; then echo "ok=true" >> "$GITHUB_OUTPUT"
           else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning::no healthy crawl in 24h - skipping hard-deletes"; fi
-      - name: Snapshot market analytics (must run before hard-delete)
-        run: |
-          set -euo pipefail
-          uv run --no-sync jobs snapshot-market | tee ../snapshot.json
       - name: Retention - close stale (2d, board-verified), hard-delete (unseen 3d / over 15d), prune per-company cap
         # `jobs finalize` re-checks the same gate itself and skips hard-delete when unhealthy;
         # close-stale only touches rows whose board crawled successfully since last seen.

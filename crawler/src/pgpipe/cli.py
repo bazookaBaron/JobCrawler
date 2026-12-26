@@ -1,6 +1,6 @@
 """`jobs` CLI — Postgres-only, Redis-free crawl pipeline.
 
-    jobs migrate                 apply the compact schema + jobs_analytics() (idempotent)
+    jobs migrate                 apply the compact schema (idempotent)
     jobs purge                   TRUNCATE job_posting + reset crawl_queue (clean re-scrape)
     jobs sync                    data/*.csv -> <schema>.company / job_board
     jobs run [--minutes N]       one bounded crawl pass (default 20): reclaim ->
@@ -20,9 +20,6 @@
                                   no-op unless a crawl_run in the last 24h had boards_ok > 0
     jobs crawl-health            exit 0 if a crawl_run in the last 24h had boards_ok > 0, else 1
     jobs reclassify [--all] [--enforce] [--dry-run]   role_family backfill + apply pool rules
-    jobs snapshot-market         compute crawler.compute_market_snapshot() and
-                                  upsert it into public.jobs_market_snapshot_daily
-                                  for CURRENT_DATE (run BEFORE hard-delete)
     jobs backfill-posted-at      one-time: parse date_posted -> posted_at for
                                   open rows that predate the column
     jobs freshness               exit 1 when open tech/product postings posted in the last 7d
@@ -314,73 +311,6 @@ async def _cmd_watchdog(run_active: bool) -> int:
     return 0
 
 
-_BREAKDOWN_SQL = r"""
-INSERT INTO public.jobs_market_snapshot_breakdown_daily
-    (snapshot_date, country, role_bucket, seniority, company_type, open_count, new_today)
-SELECT CURRENT_DATE,
-       coalesce(jp.country, 'other'),
-       coalesce(jp.role_category, 'unclassified'),
-       coalesce(jp.seniority, 'unknown'),
-       coalesce(co.company_type, 'unknown'),
-       count(*) FILTER (WHERE jp.status = 'open'),
-       count(*) FILTER (WHERE jp.posted_at >= CURRENT_DATE)
-FROM {{SCHEMA}}.job_posting jp
-LEFT JOIN {{SCHEMA}}.company co ON co.slug = jp.company_slug
-WHERE jp.status = 'open'
-GROUP BY 1, 2, 3, 4, 5
-"""
-
-
-async def _cmd_snapshot_market() -> int:
-    """Run crawler.compute_market_snapshot() and upsert the result into
-    public.jobs_market_snapshot_daily for CURRENT_DATE. Meant to run BEFORE
-    hard-delete in the daily cleanup workflow: at 1-day retention this table
-    is the only surviving record of a day's activity once the source rows
-    churn out."""
-    pool = await connect()
-    try:
-        raw = await pool.fetchval("SELECT compute_market_snapshot()")
-        data = raw if isinstance(raw, dict) else json.loads(raw)
-        async with pool.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO public.jobs_market_snapshot_daily
-                    (snapshot_date, total_open, new_postings, closed_postings,
-                     by_seniority, by_work_type, by_country, by_company_type,
-                     top_companies)
-                VALUES (CURRENT_DATE, $1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb,
-                        $7::jsonb, $8::jsonb)
-                ON CONFLICT (snapshot_date) DO UPDATE SET
-                    total_open      = EXCLUDED.total_open,
-                    new_postings    = EXCLUDED.new_postings,
-                    closed_postings = EXCLUDED.closed_postings,
-                    by_seniority    = EXCLUDED.by_seniority,
-                    by_work_type    = EXCLUDED.by_work_type,
-                    by_country      = EXCLUDED.by_country,
-                    by_company_type = EXCLUDED.by_company_type,
-                    top_companies   = EXCLUDED.top_companies
-                """,
-                data["total_open"],
-                data["new_postings"],
-                data["closed_postings"],
-                json.dumps(data["by_seniority"]),
-                json.dumps(data["by_work_type"]),
-                json.dumps(data["by_country"]),
-                json.dumps(data["by_company_type"]),
-                json.dumps(data["top_companies"]),
-            )
-        async with pool.acquire() as conn, conn.transaction():
-            await conn.execute(
-                "DELETE FROM public.jobs_market_snapshot_breakdown_daily "
-                "WHERE snapshot_date = CURRENT_DATE"
-            )
-            await conn.execute(_BREAKDOWN_SQL.replace("{{SCHEMA}}", settings.validated_schema()))
-    finally:
-        await pool.close()
-    _p({"snapshot_market": "ok", "snapshot_date": "CURRENT_DATE", **data})
-    return 0
-
-
 async def _cmd_backfill_posted_at() -> int:
     """One-time fix for rows that predate the posted_at column: parse the raw
     date_posted text (dateutil, same rules as ingest.py) for every open row
@@ -544,7 +474,6 @@ def main() -> None:
     rc_p.add_argument("--enforce", action="store_true", help="also drop other-role / non IN-US rows and trim caps")
     rc_p.add_argument("--dry-run", action="store_true", help="with --enforce: count only, change nothing")
     sub.add_parser("crawl-health")
-    sub.add_parser("snapshot-market")
     sub.add_parser("backfill-posted-at")
     sub.add_parser("freshness")
     wd = sub.add_parser("watchdog")
@@ -586,8 +515,6 @@ def main() -> None:
         rc = asyncio.run(_cmd_reclassify(args.all, args.enforce, args.dry_run))
     elif args.cmd == "crawl-health":
         rc = asyncio.run(_cmd_crawl_health())
-    elif args.cmd == "snapshot-market":
-        rc = asyncio.run(_cmd_snapshot_market())
     elif args.cmd == "backfill-posted-at":
         rc = asyncio.run(_cmd_backfill_posted_at())
     elif args.cmd == "freshness":
