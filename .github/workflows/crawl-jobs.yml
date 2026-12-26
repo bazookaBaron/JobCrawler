@@ -23,10 +23,18 @@ name: crawl-jobs
 # finalize, so it always follows a crawl; cleanup-stale-jobs.yml is manual-only.
 # crawl-watchdog.yml re-dispatches this workflow when GitHub skips/delays the cron.
 #
+# ALL-ROLES INDEX (optional; off unless the secrets JOB_INDEX_REPO and JOB_INDEX_TOKEN
+# both exist): every in-window US/IN/EU posting of ANY role also goes into one SQLite
+# file on the `job-index` Release of a PRIVATE repo. This repo is public, so its workflow
+# artifacts would be too: shards upload straight to that release instead, and the
+# `job-index` job merges them. It never writes to Postgres, runs beside `finalize`,
+# and cannot fail the crawl.
+#
 # CRON: once a day at 13:00 IST (07:30 UTC). Repo is public -> unlimited Actions minutes.
 on:
   schedule:
     - cron: "30 7 * * *"   # 13:00 IST daily
+    # - cron: "30 19 * * *"   # 01:00 IST: uncomment to crawl twice a day
   workflow_dispatch:
     inputs:
       run_minutes:
@@ -73,6 +81,8 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      index_on: ${{ steps.index.outputs.on }}
     defaults:
       run:
         shell: bash
@@ -91,6 +101,11 @@ jobs:
         run: uv run --no-sync jobs sync
       - name: DB size before
         run: uv run --no-sync jobs db-size
+      - name: Is the all-roles index switched on?
+        id: index
+        env:
+          INDEX_ON: ${{ secrets.JOB_INDEX_REPO != '' && secrets.JOB_INDEX_TOKEN != '' }}
+        run: echo "on=$INDEX_ON" >> "$GITHUB_OUTPUT"
 
   crawl:
     needs: prepare
@@ -110,6 +125,7 @@ jobs:
       # must fit, and shards connect 20 s apart (connect() also retries with backoff).
       PGPIPE_POOL_MAX: "1"
       PGPIPE_SHARD_STAGGER: "20"
+      INDEX_ON: ${{ secrets.JOB_INDEX_REPO != '' && secrets.JOB_INDEX_TOKEN != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
@@ -122,6 +138,7 @@ jobs:
         env:
           # passed via env (never interpolated into the script) and validated numeric
           RUN_MINUTES: ${{ github.event.inputs.run_minutes || '300' }}
+          JOB_INDEX_OUT: ${{ env.INDEX_ON == 'true' && format('{0}/job-index-shard.jsonl.gz', runner.temp) || '' }}
         run: |
           set -euo pipefail
           MIN="$RUN_MINUTES"
@@ -136,6 +153,15 @@ jobs:
             echo "### crawl shard ${{ matrix.shard }}/8"
             echo '```json'; head -c 6000 ../run.json 2>/dev/null || echo '{}'; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: All-roles index - upload shard file to the private release
+        if: ${{ always() && env.INDEX_ON == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+          SHARD_FILE: ${{ runner.temp }}/job-index-shard.jsonl.gz
+        run: uv run --no-sync jobs index-upload-shard --file "$SHARD_FILE" --label "${{ matrix.shard }}"
 
   linkedin:
     needs: prepare
@@ -143,6 +169,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     continue-on-error: true       # LinkedIn blocking datacenter IPs must never fail the crawl
+    env:
+      INDEX_ON: ${{ secrets.JOB_INDEX_REPO != '' && secrets.JOB_INDEX_TOKEN != '' }}
     defaults:
       run:
         shell: bash
@@ -156,6 +184,8 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --frozen
       - name: LinkedIn guest search (signed-out; 24h window; stops after 3 consecutive 429/999)
+        env:
+          JOB_INDEX_OUT: ${{ env.INDEX_ON == 'true' && format('{0}/job-index-shard.jsonl.gz', runner.temp) || '' }}
         run: |
           set -euo pipefail
           uv run --no-sync jobs linkedin --max-pages 6 --minutes 120 --window-hours 24 | tee ../linkedin.json
@@ -165,6 +195,58 @@ jobs:
           {
             echo "### linkedin"
             echo '```json'; cat ../linkedin.json 2>/dev/null || echo '{}'; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: All-roles index - upload shard file to the private release
+        if: ${{ always() && env.INDEX_ON == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+          SHARD_FILE: ${{ runner.temp }}/job-index-shard.jsonl.gz
+        run: uv run --no-sync jobs index-upload-shard --file "$SHARD_FILE" --label "linkedin"
+
+  # Its own job (not steps in finalize) so it cannot delay or break retention.
+  job-index:
+    needs: [prepare, crawl, linkedin]
+    if: ${{ !cancelled() && needs.prepare.outputs.index_on == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true       # a failure shows as an ::error:: here, never fails the crawl
+    env:
+      INDEX_DIR: ${{ github.workspace }}/job-index
+    defaults:
+      run:
+        shell: bash
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+      - name: Fetch the previous index + this run's shard files
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+        run: uv run --no-sync jobs index-fetch --dir "$INDEX_DIR"
+      - name: Merge (carry-over, 60% guard) and build SQLite
+        run: |
+          set -euo pipefail
+          uv run --no-sync jobs index-merge --dir "$INDEX_DIR" | tee ../job-index.json
+      - name: Publish (manifest last; keep the newest 3)
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+        run: uv run --no-sync jobs index-publish --dir "$INDEX_DIR"
+      - name: Index summary
+        if: always()
+        run: |
+          {
+            echo "### all-roles index"
+            echo '```json'; cat ../job-index.json 2>/dev/null || echo '{}'; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   finalize:

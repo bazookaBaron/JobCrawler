@@ -72,8 +72,16 @@ uv run --no-sync jobs finalize                 close-stale + hard-delete + prune
 uv run --no-sync jobs import-boards --from-sqlite DB.sqlite --json DIR [--dry-run]
 uv run --no-sync jobs linkedin [--max-pages 6] LinkedIn guest search -> source='linkedin'
 uv run --no-sync jobs db-size                  pg_database_size + per-table sizes
+uv run --no-sync jobs index-fetch|index-merge|index-publish --dir D   all-roles index (below)
 uv run --no-sync jobs stats                    row counts
 ```
+
+**All-roles index (optional).** With the repository secrets `JOB_INDEX_REPO` (`owner/name` of a
+**private** repo with at least one commit) and `JOB_INDEX_TOKEN` (fine-grained token for that repo
+only, Contents: read and write), `crawl-jobs.yml` also saves every in-window US/IN/EU posting of any
+role as a SQLite + FTS5 file on that repo's `job-index` release. Postgres is not touched. Without the
+secrets nothing changes. To start over after a real drop in volume (the 60% guard), delete the release.
+Code: `crawler/src/pgpipe/job_index.py`.
 
 `jobs run` = reclaim stale claims → enqueue every enabled board → N workers
 claim + fetch + **tech-filter + seniority-tag** + upsert → close-stale → prune.
