@@ -64,6 +64,14 @@ ALTER TABLE {{SCHEMA}}.job_board
 ALTER TABLE {{SCHEMA}}.job_board
     ADD COLUMN IF NOT EXISTS country_yield jsonb;
 
+-- A 404 / 410 ("board gone") disables a board only after several of them spread
+-- over days (ingest.record_board_gone); any successful crawl resets the count.
+-- Boards that were disabled by one single 404 before these columns existed have
+-- gone_count = 0: `jobs sync` re-enables them once (queue.retry_gone_once).
+ALTER TABLE {{SCHEMA}}.job_board ADD COLUMN IF NOT EXISTS gone_count int NOT NULL DEFAULT 0;
+ALTER TABLE {{SCHEMA}}.job_board ADD COLUMN IF NOT EXISTS gone_since timestamptz;
+ALTER TABLE {{SCHEMA}}.job_board ADD COLUMN IF NOT EXISTS gone_last_at timestamptz;
+
 -- --- work queue (Postgres replaces Upstash Redis) ----------------------
 -- One row per board per crawl cycle. Claimed with
 --   SELECT ... FOR UPDATE SKIP LOCKED

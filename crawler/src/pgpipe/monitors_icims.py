@@ -11,9 +11,14 @@ public server-rendered listing  https://{host}/jobs/search?ss=1&in_iframe=1&pr=N
 board monitor_config: {"host": "<tenant>.icims.com"} (falls back to board_url).
 Older table-style tenants (iCIMS_JobListingRow) are parsed with the same
 label-based extraction; where a card carries no location/date they stay None.
+
+A refused request (202/401/403/405/429), a bot-check page or a page that is not a
+listing raises: the board is recorded as failed, never as "answered with 0 jobs".
+Nothing here tries to get around such a block.
 """
 from __future__ import annotations
 
+import asyncio
 import html as html_mod
 import re
 from datetime import datetime, timezone
@@ -26,12 +31,15 @@ from dateutil import parser as _dparser
 from src.core.monitors import BoardGoneError, DiscoveredJob
 from src.pgpipe.config import settings
 from src.pgpipe.posted_at import parse_posted_at
+from src.shared.truncation import truncated_rich_result
 
 log = structlog.get_logger()
 
 _HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.icims\.com$", re.I)
 _RESERVED = {"api.icims.com", "app.icims.com", "help.icims.com", "support.icims.com", "www.icims.com"}
 _LINK_RE = re.compile(r'href="(https?://[^"\s]+?/jobs/(\d+)/([^/"?\s]*)/job)[^"]*"', re.I)
+_LISTING_MARKER = "icims_listingspage"
+_BLOCKED = frozenset({202, 401, 403, 405, 429})
 _PAGE_OF_RE = re.compile(r"Page\s+(\d+)\s+of\s+(\d+)", re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
 _STATE_COUNTRY = {"US": "United States", "IN": "India"}
@@ -98,10 +106,30 @@ def _posted(chunk: str) -> str | None:
     return None
 
 
+def _chunks_by_link(page: str) -> list[str]:
+    """No known card class: one chunk per job link. The location label may stand
+    before or after its link, so cut where the first label shows it belongs."""
+    first: dict[str, re.Match[str]] = {}
+    for m in _LINK_RE.finditer(page):
+        first.setdefault(m.group(2), m)
+    links = list(first.values())
+    if not links:
+        return []
+    label = re.search(r"Job\s*Locations?", page, re.I)
+    if label and label.start() < links[0].start():
+        ends = []
+        for m in links:
+            close = page.find("</a>", m.end())
+            ends.append(close if close != -1 else m.end())
+        return [page[a:b] for a, b in zip([0, *ends], ends)]
+    starts = [m.start() for m in links]
+    return [page[a:b] for a, b in zip(starts, [*starts[1:], len(page)])]
+
+
 def parse_listing(page: str, host: str) -> list[DiscoveredJob]:
     """Parse one listing page into DiscoveredJobs (deduped by job id)."""
     marker = "iCIMS_JobCardItem" if "iCIMS_JobCardItem" in page else "iCIMS_JobListingRow"
-    chunks = page.split(marker)[1:] if marker in page else [page]
+    chunks = page.split(marker)[1:] if marker in page else _chunks_by_link(page)
     jobs: dict[str, DiscoveredJob] = {}
     for ch in chunks:
         m = _LINK_RE.search(ch)
@@ -131,32 +159,55 @@ def _has_next(page: str, pr: int) -> bool:
     return f"pr={pr + 1}" in page
 
 
-async def discover_icims(board: dict, client: httpx.AsyncClient) -> list[DiscoveredJob]:
+async def _fetch_page(client: httpx.AsyncClient, host: str, pr: int) -> str:
+    # imported here: the dom module is large and only this check is needed
+    from src.core.monitors.dom import _raise_if_bot_challenge
+
+    resp = await client.get(f"https://{host}/jobs/search", params={"ss": 1, "in_iframe": 1, "pr": pr})
+    if resp.status_code in (404, 410) and pr == 0:
+        raise BoardGoneError(f"iCIMS host {host} returned {resp.status_code}", status_code=resp.status_code)
+    if resp.status_code in _BLOCKED:
+        raise RuntimeError(f"blocked: iCIMS host {host} returned HTTP {resp.status_code}")
+    resp.raise_for_status()
+    if not _HOST_RE.match(resp.url.host or ""):       # another iCIMS tenant is fine
+        raise ValueError(f"iCIMS host {host} redirected to {resp.url.host}")
+    _raise_if_bot_challenge(str(resp.url), resp.text)
+    return resp.text
+
+
+async def discover_icims(board: dict, client: httpx.AsyncClient):
+    """list[DiscoveredJob], or a truncated MonitorResult when the list was cut short."""
     host = host_of(board)
     if not host:
         raise ValueError(f"icims board {board.get('board_slug')!r}: no valid *.icims.com host")
     oldest = datetime.now(timezone.utc).timestamp() - settings.max_posting_age_days * 86400
     out: dict[str, DiscoveredJob] = {}
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + max(settings.board_timeout_seconds - 15.0, 1.0)
+    cut: str | None = None
     for pr in range(max(1, settings.icims_max_pages)):
-        resp = await client.get(
-            f"https://{host}/jobs/search", params={"ss": 1, "in_iframe": 1, "pr": pr}
-        )
-        if resp.status_code in (404, 410):
-            raise BoardGoneError(f"iCIMS host {host} returned {resp.status_code}")
-        resp.raise_for_status()
-        page = resp.text
-        jobs = parse_listing(page, host)
-        if not jobs:
+        try:
+            page = await asyncio.wait_for(
+                _fetch_page(client, host, pr), timeout=max(deadline - loop.time(), 0.001))
+            jobs = parse_listing(page, host)
+            if not jobs and (pr > 0 or _LISTING_MARKER not in page.lower()):
+                raise ValueError(f"iCIMS host {host} page {pr}: no job listing in the answer")
+        except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError) as exc:
+            if not out:
+                raise
+            cut = f"page {pr}: {type(exc).__name__}"
             break
         for j in jobs:
             out.setdefault(j.url, j)
-        dated = [j for j in jobs if j.date_posted]
         # newest-first listing: a full page of too-old postings ends the crawl
-        if dated and len(dated) == len(jobs) and all(
-            parse_posted_at(j.date_posted).timestamp() < oldest for j in dated  # type: ignore[union-attr]
-        ):
+        # (an unreadable or future date is unknown, not old)
+        dates = [parse_posted_at(j.date_posted) for j in jobs]
+        if jobs and all(d is not None and d.timestamp() < oldest for d in dates):
             break
         if not _has_next(page, pr):
             break
-    log.info("icims.discovered", host=host, jobs=len(out))
-    return list(out.values())
+    else:
+        cut = "page cap"
+    log.info("icims.discovered", host=host, jobs=len(out), cut=cut)
+    jobs_out = list(out.values())
+    return truncated_rich_result(jobs_out) if cut else jobs_out

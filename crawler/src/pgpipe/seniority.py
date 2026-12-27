@@ -35,18 +35,18 @@ _RULES: list[tuple[str, list[str]]] = [
         r"\bprincipal\b", r"\bdistinguished\b", r"\bfellow\b",
         r"\bl[78]\b", r"senior staff", r"\barchitect\b",
     ]),
-    ("staff", [r"\bstaff\b", r"\bl6\b"]),
+    ("staff", [r"\bstaff\b(?! (nurse|accountant|auditor|pharmacist|physician|attorney|assistant|therapist)\b)", r"\bl6\b"]),
     ("senior", [
-        r"\bsenior\b", r"\bsr\.?\b", r" iii ", r"\bl5\b",
+        r"\bsenior\b", r"\bsr\.?\b", r"\biii\b", r"\bl5\b",
         r"\bsde\s*(3|iii)\b", r"\bswe\s*(3|iii)\b",
     ]),
     ("mid", [
-        r" ii ", r"level 2", r"\bl4\b", r"\bsde\s*(2|ii)\b",
+        r"\bii\b", r"level 2", r"\bl4\b", r"\bsde\s*(2|ii)\b",
         r"\bswe\s*(2|ii)\b", r"mid[- ]level",
     ]),
     ("junior", [
         r"\bjunior\b", r"\bjr\.?\b", r"new grad", r"early career",
-        r"\bassociate\b", r"entry[- ]level", r"\bgraduate\b",
+        r"\bassociate\b(?! (director|vice|vp|dean|partner|general)\b)", r"entry[- ]level", r"\bgraduate\b",
         r" i ", r"level 1", r"\bl3\b",
         r"\bsde\s*(1|i)\b", r"\bswe\s*(1|i)\b",
     ]),
@@ -69,7 +69,7 @@ def _looks_ic_engineering(title: str) -> bool:
 def seniority_of(title: str | None) -> str:
     if not title:
         return "unknown"
-    # pad so " i "/" ii "/" iii " match trailing roman numerals: "Engineer II"
+    # pad so " i " matches a trailing roman numeral ("Engineer I"), but not "I/O"
     t = f" {title} "
     for bucket, pats in _COMPILED:
         if any(p.search(t) for p in pats):

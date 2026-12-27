@@ -121,7 +121,7 @@ async def test_zero_job_gone_and_truncated_boards_are_recorded(monkeypatch, tmp_
     truncated = MonitorResult(urls={job.url}, jobs_by_url={job.url: job}, truncated=True)
     await _crawl(monkeypatch, truncated, writer)
     writer.close()
-    assert [x.get("partial") for x in ji.read_shard(writer.path)] == [False, False, None, True]
+    assert [x.get("partial") for x in ji.read_shard(writer.path)] == [False, True, None, True]
 
 
 async def test_failed_board_is_not_recorded_as_answered(monkeypatch, tmp_path):
@@ -241,7 +241,8 @@ def test_carry_over_rules(tmp_path):
         previous=[
             _prev("https://x/still-listed", "b1", NOW - DAY),
             _prev("https://x/closed", "b1", NOW - DAY),              # answered, no longer listed
-            _prev("https://x/zero-now", "zero", NOW - DAY),          # answered with zero jobs
+            _prev("https://x/zero-now", "zero", NOW - DAY),          # answered with zero jobs: kept for now
+            _prev("https://x/zero-old", "zero", NOW - 3 * DAY),       # ... but only 3 days
             _prev("https://x/silent-recent", "silent", NOW - 3 * DAY + 60),
             _prev("https://x/silent-old", "silent", NOW - 3 * DAY),
             _prev("https://x/truncated", "part", NOW - DAY),         # truncated list: benefit of the doubt
@@ -253,10 +254,10 @@ def test_carry_over_rules(tmp_path):
     rows = {r[0]: r[1:] for r in con.execute("SELECT url, first_seen, last_seen, company, board_url FROM jobs")}
     con.close()
     assert set(rows) == {f"https://x/{n}" for n in
-                         ("still-listed", "new-part", "silent-recent", "truncated", "linkedin")}
+                         ("still-listed", "new-part", "silent-recent", "truncated", "linkedin", "zero-now")}
     assert rows["https://x/still-listed"] == (NOW - 10 * DAY, NOW, "Acme Inc", "https://boards/b1")
     assert rows["https://x/silent-recent"][1] == NOW - 3 * DAY + 60  # carried rows keep their age
-    assert (res["fresh"], res["carried"], res["dropped"]) == (2, 3, 3)
+    assert (res["fresh"], res["carried"], res["dropped"]) == (2, 4, 3)
 
 
 def test_schema_and_manifest_follow_the_contract(tmp_path):

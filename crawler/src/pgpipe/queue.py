@@ -21,7 +21,7 @@ _CLAIM_SELECT = """
     FROM crawl_queue q
     JOIN job_board b ON b.board_slug = q.board_slug
     WHERE q.status = 'pending'{extra}{shard}
-    ORDER BY {order}q.id
+    ORDER BY {order}q.attempts, q.id
     FOR UPDATE OF q SKIP LOCKED
     LIMIT 1
 """
@@ -39,6 +39,9 @@ def boost_order(param: int) -> str:
     )
 _ONLY_PRIORITY = " AND b.monitor_type = ANY($1::text[])"
 _NON_PRIORITY = " AND NOT (b.monitor_type = ANY($1::text[]))"
+
+
+_NOT_WORKDAY = " AND b.monitor_type <> 'workday'"
 
 
 def shard_clause(shard: tuple[int, int] | None, col: str = "b.board_slug") -> str:
@@ -126,15 +129,46 @@ async def enqueue_due(pool: asyncpg.Pool, shard: tuple[int, int] | None = None) 
     return int(row or 0)
 
 
+RETRY_GONE_LIMIT = 500
+
+
+async def retry_gone_once(pool: asyncpg.Pool, limit: int = RETRY_GONE_LIMIT) -> int:
+    """Re-enable imported boards that ONE 404 disabled (the rule before gone_count
+    existed), at most `limit` per call and each board only ever once: it comes back
+    with the old 404 counted, so the next 404 disables it again under the new rule.
+    CSV boards are left out, `jobs sync` already manages those."""
+    async with pool.acquire() as conn:
+        n = await conn.fetchval(
+            """
+            WITH up AS (
+                UPDATE job_board
+                SET is_enabled = true, gone_count = 2,
+                    gone_since = COALESCE(last_attempt_at, updated_at), gone_last_at = NULL,
+                    updated_at = now()
+                WHERE board_slug IN (
+                    SELECT board_slug FROM job_board
+                    WHERE NOT is_enabled AND gone_count = 0 AND origin <> 'csv'
+                      AND last_error LIKE 'gone:%'
+                    ORDER BY last_success_at DESC NULLS LAST, board_slug
+                    LIMIT $1)
+                RETURNING 1
+            ) SELECT count(*) FROM up
+            """,
+            int(limit),
+        )
+    return int(n or 0)
+
+
 def _claim_plan(
-    shard: tuple[int, int] | None = None, boost: list[str] | None = None,
+    shard: tuple[int, int] | None = None, boost: list[str] | None = None, *, skip_workday: bool = False,
 ) -> tuple[tuple[str, list], ...]:
     """Which SELECT(s) to try, in order. With priority weighting on, pick a
     preferred group per call (priority vs. the long tail) by weight, and keep
     the other as a fallback so neither group starves when one drains. `boost`
     (countries under their COUNTRY_TARGETS) orders boards that yield those
-    countries first inside each group."""
-    sc = shard_clause(shard)
+    countries first inside each group. `skip_workday` leaves Workday boards for
+    later (runner.py: all of them share one request lane)."""
+    sc = shard_clause(shard) + (_NOT_WORKDAY if skip_workday else "")
     prio = list(settings.priority_monitor_types)
     weight = settings.priority_weight
     boost = sorted({c for c in (boost or []) if c in ("US", "IN", "EU")})
@@ -156,6 +190,7 @@ def _claim_plan(
 
 async def claim_one(
     pool: asyncpg.Pool, shard: tuple[int, int] | None = None, boost: list[str] | None = None,
+    *, skip_workday: bool = False,
 ) -> asyncpg.Record | None:
     """Atomically claim a pending task (biased toward settings.priority_
     monitor_types and, when `boost` is given, toward boards yielding
@@ -163,7 +198,7 @@ async def claim_one(
     with job_board, or None when the queue is drained."""
     async with pool.acquire() as conn, conn.transaction():
         task = None
-        for sql, params in _claim_plan(shard, boost):
+        for sql, params in _claim_plan(shard, boost, skip_workday=skip_workday):
             task = await conn.fetchrow(sql, *params)
             if task is not None:
                 break

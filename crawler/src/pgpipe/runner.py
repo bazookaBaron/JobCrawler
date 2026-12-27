@@ -22,6 +22,24 @@ from src.pgpipe.job_index import IndexWriter
 from src.pgpipe.throttle import Politeness
 
 
+class WorkdayLane:
+    """How many Workday boards run at once. They all wait on one request gate, so
+    a dozen of them would each crawl at a twelfth of the speed and time out."""
+
+    def __init__(self, size: int) -> None:
+        self._free = max(1, size)
+
+    def enter(self) -> bool:
+        if self._free <= 0:
+            return False
+        self._free -= 1
+        return True
+
+    def leave(self, held: bool) -> None:
+        if held:
+            self._free += 1
+
+
 async def _worker(
     name: str,
     pool: asyncpg.Pool,
@@ -33,12 +51,23 @@ async def _worker(
     guard: SizeGuard | None = None,
     mix: MixGate | None = None,
     index: IndexWriter | None = None,
+    lane: WorkdayLane | None = None,
 ) -> None:
+    lane = lane or WorkdayLane(1)
     while time.monotonic() < deadline:
+        in_lane = lane.enter()          # reserved before the claim, given back if not needed
         boost = list(mix.deficits) if mix is not None else None  # under-target countries first
-        row = await with_retry(lambda: queue.claim_one(pool, shard, boost), what=f"{name}-claim")
+        try:
+            row = await with_retry(
+                lambda: queue.claim_one(pool, shard, boost, skip_workday=not in_lane), what=f"{name}-claim")
+        except BaseException:
+            lane.leave(in_lane)
+            raise
+        if in_lane and (row is None or row["monitor_type"] != "workday"):
+            lane.leave(True)
+            in_lane = False
         if row is None:
-            return  # queue drained
+            return  # nothing left for this worker (the lane's own workers finish Workday)
         qid, attempts, slug = row["queue_id"], row["attempts"], row["board_slug"]
         try:
             async with pol.slot(row["board_url"]):
@@ -58,6 +87,8 @@ async def _worker(
             await with_retry(lambda: queue.finish_err(pool, qid, attempts, msg), what=f"{name}-finish")
             stats["failed"] += 1
             stats["errors"].append(f"{slug}: {msg}")
+        finally:
+            lane.leave(in_lane)
 
 
 async def run(
@@ -93,11 +124,12 @@ async def run(
     stats = {"ok": 0, "failed": 0, "upserted": 0, "dropped_nontech": 0,
              "dropped_country": 0, "suppressed": 0, "errors": []}
     pol = Politeness()
+    lane = WorkdayLane(settings.workday_max_boards)
     http = make_client()
     try:
         await asyncio.gather(
             *[
-                _worker(f"w{i}", pool, http, pol, deadline, stats, shard, guard, mix, index)
+                _worker(f"w{i}", pool, http, pol, deadline, stats, shard, guard, mix, index, lane)
                 for i in range(settings.concurrency)
             ]
         )

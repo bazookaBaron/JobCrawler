@@ -185,6 +185,9 @@ class Settings:
 
     # Per-board paging caps for the rich monitors implemented in pgpipe.
     workday_gap_seconds: float = _float("PGPIPE_WORKDAY_GAP", 1.0)
+    # Every Workday request of a process shares one lane (the gap above), so more
+    # boards at once are not faster, they only push each other into the timeout.
+    workday_max_boards: int = _int("PGPIPE_WORKDAY_MAX_BOARDS", 4)
     workday_max_pages: int = _int("PGPIPE_WORKDAY_MAX_PAGES", 50)
     icims_max_pages: int = _int("PGPIPE_ICIMS_MAX_PAGES", 25)
 

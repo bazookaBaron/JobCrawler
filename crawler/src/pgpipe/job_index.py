@@ -175,9 +175,12 @@ CREATE VIRTUAL TABLE jobs_fts USING fts5(
 def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[str, str],
                now: int) -> tuple[list[dict], dict[str, int]]:
     """Fresh rows + the previous rows allowed to stay. A previous row stays only
-    if its board did not answer (in full) this run and it was seen < 3 days ago."""
+    if its board did not answer in full this run and it was seen < 3 days ago.
+    An answer without a single posting counts as "not in full": a hiccup at the
+    provider looks the same, and really closed jobs still leave after 3 days."""
     rows: dict[str, dict] = {}
     answered: set[str] = set()
+    listed: set[str] = set()         # boards with at least one posting this run
     board_urls: dict[str, str] = {}
     for path in shards:
         for o in read_shard(path):
@@ -186,6 +189,8 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                 if not o.get("partial"):
                     answered.add(o["board_slug"])
             elif o.get("url") and o.get("title"):
+                if o.get("board"):
+                    listed.add(o["board"])
                 old = rows.get(o["url"])
                 if old is None or o["seen"] > old["last_seen"]:
                     rows[o["url"]] = {
@@ -193,6 +198,7 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                         "first_seen": o["seen"], "last_seen": o["seen"], "board_slug": o.get("board"),
                     }
     fresh = len(rows)
+    complete = answered & listed
     for r in rows.values():
         r["board_url"] = board_urls.get(r["board_slug"])
         r["company"] = r["company"] or companies.get(r["company_slug"])
@@ -208,7 +214,7 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                 if cur is not None:
                     cur["first_seen"] = min(cur["first_seen"], p["first_seen"] or cur["first_seen"])
                     cur["company"] = cur["company"] or p["company"]
-                elif p["board_slug"] not in answered and now - (p["last_seen"] or 0) < CARRY_SECONDS:
+                elif p["board_slug"] not in complete and now - (p["last_seen"] or 0) < CARRY_SECONDS:
                     rows[p["url"]] = dict(p)
                     carried += 1
                 else:
@@ -219,7 +225,8 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
         r["company"] = r["company"] or r["company_slug"]
     out = sorted(rows.values(), key=lambda r: (r["source"] or "", r["board_slug"] or "", r["url"]))
     return out, {"fresh": fresh, "carried": carried, "dropped": dropped,
-                 "previous": previous_rows, "boards_answered": len(answered)}
+                 "previous": previous_rows, "boards_answered": len(answered),
+                 "boards_empty": len(answered - listed)}
 
 
 def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:

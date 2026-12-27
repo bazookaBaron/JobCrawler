@@ -294,7 +294,8 @@ async def test_workday_retries_429_and_stops_on_old_pages(monkeypatch):
 
     monkeypatch.setattr(wd, "_RETRY_WAITS", (0.0, 0.0, 0.0))
     from types import SimpleNamespace
-    monkeypatch.setattr(wd, "settings", SimpleNamespace(workday_gap_seconds=0.0, workday_max_pages=50, max_posting_age_days=15))
+    monkeypatch.setattr(wd, "settings", SimpleNamespace(workday_gap_seconds=0.0, workday_max_pages=50, max_posting_age_days=15,
+                                                      workday_board_timeout_seconds=600.0))
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:

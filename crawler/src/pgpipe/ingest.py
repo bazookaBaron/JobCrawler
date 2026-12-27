@@ -198,6 +198,14 @@ async def _discover(monitor_type: str, board_dict: dict, http: httpx.AsyncClient
     return await get_discoverer(monitor_type)(board_dict, http)
 
 
+def source_name(monitor_type: str, cfg: dict | None) -> str:
+    """What readers see as `source`. SuccessFactors boards are read by the generic
+    rss monitor, but consumers filter on 'successfactors'."""
+    if monitor_type == "rss" and (cfg or {}).get("preset") == "successfactors":
+        return "successfactors"
+    return monitor_type
+
+
 async def crawl_board(
     pool: asyncpg.Pool, board: asyncpg.Record, http: httpx.AsyncClient,
     guard: SizeGuard | None = None,
@@ -207,7 +215,7 @@ async def crawl_board(
     """Fetch + upsert one board. Returns {"upserted", "dropped_nontech",
     "dropped_country", "suppressed"}.
     Raises on failure (caller records + retries via the queue).
-    BoardGoneError disables the board.
+    BoardGoneError counts toward disabling the board (see record_board_gone).
     `index` (off by default) also gets every in-window US/IN/EU posting of ANY
     role; it never raises and never changes what goes into Postgres."""
     monitor_type = board["monitor_type"]
@@ -225,15 +233,12 @@ async def crawl_board(
         result = await _discover(monitor_type, board_dict, http)
     except BoardGoneError as gone:
         if index is not None:
-            index.record_board(board, [])
-        async with pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE job_board SET is_enabled=false, last_error=$2, "
-                "last_attempt_at=now(), updated_at=now() WHERE board_slug=$1",
-                board["board_slug"], f"gone: {gone}",
-            )
+            index.record_board(board, [], partial=True)  # one 404 proves nothing about its jobs
+        await record_board_gone(pool, board["board_slug"], str(gone))
         return {"upserted": 0, "dropped_nontech": 0, "dropped_country": 0, "suppressed": 0}
 
+    truncated = bool(getattr(result, "truncated", False))
+    source = source_name(monitor_type, cfg)
     jobs = _rows_from_result(result)
     records: list[tuple] = []
     all_roles: list[tuple] = []
@@ -248,7 +253,7 @@ async def crawl_board(
     # Skip postings whose real posting date is older than the window; keep undated.
     oldest = datetime.now(timezone.utc) - timedelta(days=settings.max_posting_age_days)
     for j in jobs:
-        rec = _to_record(board["company_slug"], board["board_slug"], monitor_type, j)
+        rec = _to_record(board["company_slug"], board["board_slug"], source, j)
         if rec is None:
             continue
         if rec[15] is not None and _aware(rec[15]) < oldest:  # rec[15]=posted_at
@@ -270,7 +275,7 @@ async def crawl_board(
         records.append(rec)
 
     if index is not None:
-        index.record_board(board, all_roles, partial=bool(getattr(result, "truncated", False)))
+        index.record_board(board, all_roles, partial=truncated)
 
     suppressed = 0
     blocked = bool(guard and records and await guard.refresh())
@@ -285,11 +290,13 @@ async def crawl_board(
             """
             UPDATE job_board
             SET last_attempt_at = now(), last_success_at = now(),
-                last_error = NULL, consecutive_failures = 0,
+                last_error = $4, consecutive_failures = 0,
+                gone_count = 0, gone_since = NULL, gone_last_at = NULL,
                 last_job_count = $2, country_yield = $3::jsonb, updated_at = now()
             WHERE board_slug = $1
             """,
             board["board_slug"], len(records), json.dumps(yield_by_country),
+            f"partial: list cut short at {len(jobs)} jobs" if truncated else None,
         )
     return {
         "upserted": 0 if blocked else len(records),
@@ -297,6 +304,34 @@ async def crawl_board(
         "dropped_country": dropped_country,
         "suppressed": suppressed,
     }
+
+
+GONE_MIN_COUNT = 3          # 404s, each at least GONE_GAP_HOURS after the last counted one ...
+GONE_GAP_HOURS = 18
+GONE_MIN_HOURS = 60         # ... and the first of them at least this long ago
+
+_GONE = f"""
+UPDATE job_board b
+SET last_attempt_at = now(), last_error = $2, updated_at = now(),
+    gone_count = n.cnt, gone_since = n.since,
+    gone_last_at = CASE WHEN n.counted THEN now() ELSE b.gone_last_at END,
+    is_enabled = b.is_enabled
+        AND NOT (n.cnt >= {GONE_MIN_COUNT} AND n.since < now() - interval '{GONE_MIN_HOURS} hours')
+FROM (
+    SELECT board_slug, COALESCE(gone_since, now()) AS since,
+           COALESCE(gone_last_at < now() - interval '{GONE_GAP_HOURS} hours', true) AS counted,
+           gone_count + CASE WHEN COALESCE(gone_last_at < now() - interval '{GONE_GAP_HOURS} hours', true)
+                             THEN 1 ELSE 0 END AS cnt
+    FROM job_board WHERE board_slug = $1
+) n
+WHERE b.board_slug = n.board_slug
+"""
+
+
+async def record_board_gone(pool: asyncpg.Pool, board_slug: str, err: str) -> None:
+    """A 404 can be an outage or a renamed path: disable only after repeated ones."""
+    async with pool.acquire() as conn:
+        await conn.execute(_GONE, board_slug, f"gone: {err}"[:2000])
 
 
 async def record_board_failure(pool: asyncpg.Pool, board_slug: str, err: str) -> None:

@@ -21,7 +21,7 @@ class SizeGuard:
         self._pool = pool
         self.max_mb = settings.max_db_mb if max_mb is None else float(max_mb)
         self._ttl = ttl
-        self._checked = 0.0
+        self._checked: float | None = None   # None, not 0: monotonic() is small right after a boot
         self.size_mb = 0.0
         self.blocked = False
         self._warned = False
@@ -30,7 +30,7 @@ class SizeGuard:
         """Re-read the DB size if the cached value is stale; returns True when
         inserts of NEW rows must be suppressed."""
         now = time.monotonic()
-        if now - self._checked >= self._ttl:
+        if self._checked is None or now - self._checked >= self._ttl:
             self._checked = now
             size = await self._pool.fetchval("SELECT pg_database_size(current_database())")
             self.size_mb = float(size or 0) / 1048576.0

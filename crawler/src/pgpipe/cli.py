@@ -101,6 +101,7 @@ async def _cmd_sync() -> int:
     try:
         await apply_schema(pool)  # safe: idempotent, keeps `sync` usable standalone
         res = await csv_sync.sync(pool)
+        res["boards_retried_after_404"] = await pg_queue.retry_gone_once(pool)
         _p({"sync": res})
     finally:
         await pool.close()

@@ -9,18 +9,22 @@ e.g. {"company": "nvidia", "wd_instance": "wd5", "site": "NVIDIAExternalCareerSi
 
 POST https://{tenant}.{dc}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
      {"limit": 20, "offset": N, "searchText": "", "appliedFacets": {}}
-paginate by 20 to `total` (hard cap 2000 postings / 100 pages).
+paginate by 20 to `total` (at most PGPIPE_WORKDAY_MAX_PAGES pages, never over 100).
+A list cut short (page cap, time budget, or an error after the first page) is
+returned as a truncated MonitorResult, so nothing treats it as the whole board.
 """
 from __future__ import annotations
 
 import asyncio
 import re
+from urllib.parse import unquote
 
 import httpx
 import structlog
 
 from src.core.monitors import DiscoveredJob
 from src.pgpipe.config import settings
+from src.shared.truncation import truncated_rich_result
 
 log = structlog.get_logger()
 
@@ -131,6 +135,28 @@ def _base(tenant: str, dc: str) -> str:
     return f"https://{tenant}.{dc}.myworkdayjobs.com"
 
 
+_N_LOCATIONS_RE = re.compile(r"^\d+\s+locations?$", re.I)
+_CODE_RE = re.compile(r"^[A-Z]{2,3}$")
+
+
+def _path_location(external_path: str) -> str | None:
+    """Primary location from '/job/US-CA-Santa-Clara/Title_JR1'. Postings open in
+    several places only say "3 Locations" in the list, but the path names the first.
+    Codes become comma parts so the country classifier can read them:
+    'US, CA, Santa Clara', 'Plano, TX'."""
+    parts = [p for p in external_path.split("/") if p]
+    if len(parts) < 3 or parts[0].lower() != "job":
+        return None
+    words = [w for w in re.split(r"[-\s]+", unquote(parts[1]).replace(",", " ")) if w]
+    lead: list[str] = []
+    while len(words) > 1 and len(lead) < 2 and _CODE_RE.match(words[0]):
+        lead.append(words.pop(0))
+    tail: list[str] = []
+    while len(words) > 1 and len(tail) < 2 and _CODE_RE.match(words[-1]):
+        tail.insert(0, words.pop())
+    return ", ".join([*lead, " ".join(words), *tail]) if words else None
+
+
 def _parse_posting(posting: dict, tenant: str, dc: str, site: str) -> DiscoveredJob | None:
     ext = posting.get("externalPath") or ""
     if not ext:
@@ -138,6 +164,11 @@ def _parse_posting(posting: dict, tenant: str, dc: str, site: str) -> Discovered
     url = f"{_base(tenant, dc)}/{site}{ext}"
     title = (posting.get("title") or "").strip() or None
     loc = (posting.get("locationsText") or "").strip() or None
+    locations = [loc] if loc else []
+    if loc is None or _N_LOCATIONS_RE.match(loc):
+        first = _path_location(ext)
+        if first:
+            locations.insert(0, first)
     bullets = [b for b in (posting.get("bulletFields") or []) if isinstance(b, str) and b.strip()]
     md: dict = {}
     if bullets:
@@ -147,13 +178,14 @@ def _parse_posting(posting: dict, tenant: str, dc: str, site: str) -> Discovered
     return DiscoveredJob(
         url=url,
         title=title,
-        locations=[loc] if loc else None,
+        locations=locations or None,
         date_posted=(posting.get("postedOn") or None),
         metadata=md or None,
     )
 
 
-async def discover_workday(board: dict, client: httpx.AsyncClient) -> list[DiscoveredJob]:
+async def discover_workday(board: dict, client: httpx.AsyncClient):
+    """list[DiscoveredJob], or a truncated MonitorResult when the list was cut short."""
     tenant, dc, site = _cfg(board)
     api = f"{_base(tenant, dc)}/wday/cxs/{tenant}/{site}/jobs"
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -161,22 +193,37 @@ async def discover_workday(board: dict, client: httpx.AsyncClient) -> list[Disco
     out: list[DiscoveredJob] = []
     seen: set[str] = set()
     total = None
+    # Pages already fetched must survive a slow run: stop before the caller's hard
+    # timeout would throw them all away.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + max(settings.workday_board_timeout_seconds - 45.0, 1.0)
+    cut: str | None = None
     max_pages = max(1, min(_MAX_PAGES, settings.workday_max_pages))
     for page in range(max_pages):
         offset = page * _PAGE
         if total is not None and offset >= total:
             break
-        resp = await _post(
-            client, api,
-            {"limit": _PAGE, "offset": offset, "searchText": "", "appliedFacets": {}},
-            headers,
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        try:
+            resp = await asyncio.wait_for(
+                _post(
+                    client, api,
+                    {"limit": _PAGE, "offset": offset, "searchText": "", "appliedFacets": {}},
+                    headers,
+                ),
+                timeout=max(deadline - loop.time(), 0.001),
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+            if not out:
+                raise
+            cut = f"page {page}: {type(exc).__name__}"
+            break
         if total is None:
             total = int(data.get("total") or 0)
         postings = data.get("jobPostings") or []
         if not postings:
+            cut = "empty page before the end" if offset < total else None
             break
         for p in postings:
             job = _parse_posting(p, tenant, dc, site)
@@ -191,7 +238,11 @@ async def discover_workday(board: dict, client: httpx.AsyncClient) -> list[Disco
         if all(a is not None and a >= window for a in ages):
             break
         if len(postings) < _PAGE:
+            cut = "short page before the end" if offset + len(postings) < total else None
             break
         await asyncio.sleep(0)  # cooperative; politeness gate handles real spacing
-    log.info("workday.discovered", board=board.get("board_slug"), total=total, kept=len(out))
-    return out
+    else:
+        if max_pages * _PAGE < (total or 0):
+            cut = "page cap"
+    log.info("workday.discovered", board=board.get("board_slug"), total=total, kept=len(out), cut=cut)
+    return truncated_rich_result(out) if cut else out

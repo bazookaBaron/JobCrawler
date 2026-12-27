@@ -71,7 +71,13 @@ _INDIA_CITIES = (
     "cochin", "coimbatore", "indore", "nagpur", "vadodara", "thane",
     "navi mumbai", "trivandrum", "thiruvananthapuram", "visakhapatnam",
     "vizag", "mysore", "mysuru", "surat", "lucknow", "bhopal",
+    "nashik", "aurangabad", "mangalore", "mangaluru", "hubli", "belgaum", "belagavi", "madurai",
+    "trichy", "tiruchirappalli", "vijayawada", "warangal", "rajkot", "kanpur", "varanasi", "patna",
+    "ranchi", "bhubaneswar", "raipur", "guwahati", "dehradun", "mohali", "ludhiana", "faridabad",
+    "ghaziabad", "gandhinagar", "kozhikode", "puducherry", "manesar", "goa",
 )
+# The same name is a city elsewhere too: ignored when one of these words is present.
+_INDIA_HOMONYMS = {"hyderabad": ("pakistan", "sindh", "pk"), "kochi": ("japan", "jp")}
 
 _INDIA_MARKERS = (
     "india", "remote - in", "remote (in)", "remote, india", "remote - india",
@@ -79,6 +85,18 @@ _INDIA_MARKERS = (
 )
 # All word-bounded (see _US_MARKERS_SUBSTR/_WORD comment) — bare "in"/"india"
 # would otherwise substring-match inside "Indiana" etc.
+_INDIA_STATES = (
+    "karnataka", "maharashtra", "telangana", "tamil nadu", "kerala", "gujarat", "haryana",
+    "uttar pradesh", "andhra pradesh", "madhya pradesh", "rajasthan", "west bengal", "odisha",
+    "jharkhand", "uttarakhand", "chhattisgarh", "himachal pradesh",
+)
+# Indian state codes, trusted only next to the country code: "IN, KA, Hubli", "Salem, TN, IN".
+_INDIA_STATE_ABBRS = frozenset(
+    "ap ar as br cg ch ct dl ga gj hp hr jh jk ka kl la mh ml mn mp mz nl od or pb py rj sk tg tn tr ts "
+    "uk up ut wb".split())
+_INDIA_CODE_RE = re.compile(r"^in\s*[,\-.]\s*([a-z]{2})\b|,\s*([a-z]{2})\s*,\s*in$")
+# These cannot be mistaken for a US state or a European country: "Hubli, KA".
+_INDIA_STATE_ONLY = frozenset({"ka", "mh", "ts", "kl", "gj", "rj", "wb"})
 
 _STATE_ABBR_RE = re.compile(r",\s*([a-z]{2})\b")
 
@@ -89,15 +107,6 @@ def _norm(s: str) -> str:
 
 def _has_word(haystack: str, needle: str) -> bool:
     return re.search(rf"\b{re.escape(needle)}\b", haystack) is not None
-
-
-def _has_us_state_abbr(blob: str) -> bool:
-    """Match a 2-letter state code only right after a comma (e.g. 'Austin,
-    TX' or 'Remote, NY') to avoid false positives on words like 'in'/'or'."""
-    for m in _STATE_ABBR_RE.finditer(blob):
-        if m.group(1).upper() in _US_STATE_ABBRS:
-            return True
-    return False
 
 
 # --- Europe signals (EU-27 + UK, CH, NO, IS) -------------------------------
@@ -142,6 +151,9 @@ _EU_CITIES = (
     "budapest", "debrecen", "sofia", "plovdiv", "athens", "thessaloniki", "zagreb", "ljubljana",
     "bratislava", "kosice", "košice", "tallinn", "tartu", "riga", "vilnius", "kaunas",
     "luxembourg city", "valletta", "nicosia", "limassol",
+    "bonn", "essen", "dortmund", "bremen", "hannover", "hanover, germany", "mannheim", "karlsruhe",
+    "heidelberg", "darmstadt", "walldorf", "aachen", "wolfsburg", "regensburg", "erlangen", "potsdam",
+    "ingolstadt", "augsburg", "wiesbaden",
 )
 # ISO-3166 alpha-2 codes that are unambiguous next to US state codes (DE =
 # Delaware and MT = Montana are excluded; IS / NO collide with English words).
@@ -152,8 +164,6 @@ _EU_ISO = frozenset({
 # Every European ISO code, used where the code is known to be a country code
 # (the "City, CC, postal" form below) — there DE/MT/NO/IS are safe.
 _EU_ISO_ALL = _EU_ISO | {"DE", "MT", "NO", "IS"}
-# A whole comma-separated segment that is just the 2-letter code: "Lyon, FR".
-_ISO_SEGMENT_RE = re.compile(r"(?:^|,)\s*([a-z]{2})\s*(?=,|$)")
 
 # Foreign (non-US, non-India, non-Europe) country / province names. If one is
 # present (and no explicit US marker), the 2-letter / state-name / city
@@ -171,12 +181,79 @@ _FOREIGN_WORDS = (
 )
 
 
-def _has_eu_iso_segment(blob: str) -> bool:
-    return any(m.group(1).upper() in _EU_ISO for m in _ISO_SEGMENT_RE.finditer(blob))
+# A 2-letter code after one of these cities is the CITY's country / province, not
+# the US state it looks like: "Tel Aviv, IL", "Toronto, CA", "Bogota, CO". With any
+# other state code the US town is meant ("Vancouver, WA", "Melbourne, FL").
+_FOREIGN_CITY_CODES: dict[str, tuple[str, ...]] = {
+    "IL": ("tel aviv", "tel aviv-yafo", "herzliya", "haifa", "jerusalem", "ramat gan", "petah tikva",
+           "petach tikva", "yokneam", "netanya", "ra'anana", "raanana", "rehovot", "beer sheva", "rishon lezion",
+           "hod hasharon", "kfar saba", "caesarea"),
+    "CA": ("toronto", "vancouver", "montreal", "montréal", "calgary", "ottawa", "edmonton", "mississauga",
+           "winnipeg", "halifax", "waterloo", "kitchener", "markham", "burnaby", "laval", "brampton",
+           "quebec city", "kelowna", "saskatoon", "regina"),
+    "CO": ("bogota", "bogotá", "medellin", "medellín", "cali", "barranquilla", "bucaramanga"),
+    "AR": ("buenos aires", "cordoba", "córdoba", "rosario", "mendoza"),
+    "MA": ("casablanca", "rabat", "tangier", "tanger", "marrakech", "marrakesh"),
+    "ID": ("jakarta", "bandung", "surabaya", "bali", "denpasar"),
+    "MD": ("chisinau", "chișinău"),
+    "PA": ("panama city", "panama", "ciudad de panama"),
+    "AL": ("tirana",),
+    "TN": ("tunis",),
+    "AZ": ("baku",),
+    "MN": ("ulaanbaatar",),
+    "MO": ("macau", "macao"),
+    "SK": ("regina", "saskatoon"),
+    "NL": ("st. john's", "st john's"),
+}
+# Country codes (ISO alpha-2) that are neither a US state nor a country in scope,
+# and Canadian provinces. AL/AR/AZ/CA/CO/ID/IL/IN/MA/... are left out on purpose.
+_FOREIGN_ISO = frozenset(
+    "AE AU BD BR BY CL CN CR EC EG HK JP KE KR KW KZ LK MX MY NG NP NZ PH PK QA RS RU SA SG TH TR TW "
+    "UA UY VN ZA".split())
+_CA_PROVINCES = frozenset("AB BC MB NB NS ON PE QC".split())
+_ISO3_EU = frozenset(
+    "AUT BEL BGR CHE CYP CZE DEU DNK ESP FRA GBR GRC HRV HUN IRL ISL ITA LTU LUX LVA MLT NLD NOR "
+    "POL PRT ROU SVK SVN SWE".split())
+_ISO3_FOREIGN = frozenset("ARE ARG AUS BRA CAN CHL CHN COL CRI IDN ISR JPN KOR MEX MYS NZL PAK SGP THA TUR "
+                          "TWN VNM ZAF".split())
+# "IND.Pune", "DEU-Munich", "CAN - Toronto": a 3-letter country code up front.
+_ISO3_LEAD_RE = re.compile(r"^([a-z]{3})\s*[.\-]\s*(?=[a-z])")
+_US_LEAD_RE = re.compile(r"^(?:the )?us(?=$|\s*[,\-–:/(.]|\s+(?:remote|only|based|virtual|nationwide|anywhere)\b)")
+_US_SEGMENT_RE = re.compile(r"[,(/\-–]\s*us\s*(?=$|[,)/\-–])|\b(?:in|within|across|anywhere)\s+(?:the\s+)?us\s*(?=$|[,)])")
+_NOT_US_RE = re.compile(r"\b(?:non|not|outside|excluding|except)\b[\s\-]*(?:in\s+|of\s+)?(?:the\s+)?us\b")
 
 
 def _us_state_abbrs(blob: str) -> set[str]:
     return {m.group(1).upper() for m in _STATE_ABBR_RE.finditer(blob)} & _US_STATE_ABBRS
+
+
+def _is_india(blob: str) -> bool:
+    for city in _INDIA_CITIES:
+        if _has_word(blob, city) and not any(_has_word(blob, w) for w in _INDIA_HOMONYMS.get(city, ())):
+            return True
+    if any(_has_word(blob, marker) for marker in _INDIA_MARKERS + _INDIA_STATES):
+        return True
+    m = _INDIA_CODE_RE.search(blob)
+    if m and (m.group(1) or m.group(2)) in _INDIA_STATE_ABBRS:
+        return True
+    return False
+
+
+def _is_us(blob: str) -> bool:
+    """The text itself says United States ("US, TX, Austin", "Remote - US")."""
+    if any(marker in blob for marker in _US_MARKERS_SUBSTR):
+        return True
+    if _has_word(blob, "united states") or _has_word(blob, "usa"):
+        return True
+    if _NOT_US_RE.search(blob):
+        return False
+    return bool(any(_has_word(blob, marker) for marker in _US_MARKERS_WORD)
+                or _US_LEAD_RE.search(blob) or _US_SEGMENT_RE.search(blob))
+
+
+def _has_us_city(blob: str) -> bool:
+    # letters may not touch the name ("Austintown", "Charlottetown" are other places)
+    return any(re.search(rf"(?<![a-z]){re.escape(c)}(?![a-z])", blob) for c in _US_CITIES)
 
 
 # SuccessFactors / iCIMS-style "City, CC, 12345": the 2-letter token before the
@@ -207,30 +284,35 @@ def _cc_zip_verdict(blob: str) -> str | None:
 
 def _classify_one(blob: str) -> str:
     """One location string -> 'IN' | 'US' | 'EU' | 'other'. Order matters:
-    India, explicit US markers, "City, CC, postal", explicit Europe (country
-    names, ", FR"-style ISO segment, Europe/EMEA markers), other foreign
-    countries, then city / state heuristics (US state codes beat an ambiguous
-    European city name: "Dublin, OH" and "Paris, TX" are US)."""
-    for city in _INDIA_CITIES:
-        if _has_word(blob, city):
-            return "IN"
-    for marker in _INDIA_MARKERS:
-        if _has_word(blob, marker):
-            return "IN"
+    India, explicit US, a US city WITH a US state code, "City, CC, postal",
+    explicit Europe (country names, ", FR"-style ISO segment, Europe/EMEA
+    markers), other foreign countries / codes, then city / state heuristics (US
+    state codes beat an ambiguous European city name: "Dublin, OH" is US)."""
+    if _is_india(blob):
+        return "IN"
+    if _is_us(blob):
+        return "US"
+    segments = [x.strip().upper() for x in blob.split(",")]
+    lead = _ISO3_LEAD_RE.match(blob)
+    codes = {x for x in segments if len(x) in (2, 3)} | ({lead.group(1).upper()} if lead else set())
+    if ("IND" in codes and not _has_us_city(blob)) or (codes & {c.upper() for c in _INDIA_STATE_ONLY}):
+        return "IN"
+    # "Tel Aviv, IL": this IL is Israel, so it must not count as Illinois below
+    foreign_codes = {cc for cc, cities in _FOREIGN_CITY_CODES.items()
+                     if cc in codes and any(_has_word(blob, c) for c in cities)}
+    codes -= foreign_codes
+    states = _us_state_abbrs(blob) - foreign_codes
+    us_city = _has_us_city(blob)
+    if us_city and states - {"DE", "MT", "IN"}:
+        return "US"
 
-    for marker in _US_MARKERS_SUBSTR:
-        if marker in blob:
-            return "US"
-    for marker in _US_MARKERS_WORD:
-        if _has_word(blob, marker):
-            return "US"
     verdict = _cc_zip_verdict(blob)
     if verdict is not None:
         return verdict
     for word in _EU_COUNTRIES:
         if _has_word(blob, word):
             return "EU"
-    if _has_eu_iso_segment(blob):
+    if codes & (_EU_ISO | _ISO3_EU):
         return "EU"
     for marker in _EU_MARKERS_SUBSTR:
         if marker in blob:
@@ -241,7 +323,10 @@ def _classify_one(blob: str) -> str:
     for word in _FOREIGN_WORDS:
         if _has_word(blob, word):
             return "other"
-    states = _us_state_abbrs(blob)
+    if codes & (_FOREIGN_ISO | _ISO3_FOREIGN) or (foreign_codes and not states):
+        return "other"
+    if codes & _CA_PROVINCES and not (states - {"CA"}):   # "London, ON", "Kelowna, BC, CA"
+        return "other"
     eu_city = any(_has_word(blob, c) for c in _EU_CITIES)
     if eu_city:
         # "Berlin, DE" / "Valletta, MT": the European code wins next to a
@@ -249,15 +334,17 @@ def _classify_one(blob: str) -> str:
         if not (states - {"DE", "MT"}) and not any(_has_word(blob, st) for st in _US_STATE_NAMES):
             return "EU"
         return "US"
-    for city in _US_CITIES:
-        if city in blob:
-            return "US"
-    for state in _US_STATE_NAMES:
-        if _has_word(blob, state):
-            return "US"
-    if states:
+    if us_city or states or any(_has_word(blob, st) for st in _US_STATE_NAMES):
         return "US"
     return "other"
+
+
+# Several places in one string: "New York, NY; Toronto, ON", "Pune | London".
+_SPLIT_RE = re.compile(r"\s*[;|•\n]\s*|\s+/\s+")
+
+
+def _parts(text: str) -> list[str]:
+    return [b for b in (_norm(p) for p in _SPLIT_RE.split(text.replace("_", " "))) if b]
 
 
 def classify_country(location: str | None, locations: list[str] | None = None) -> str | None:
@@ -275,9 +362,7 @@ def classify_country(location: str | None, locations: list[str] | None = None) -
         candidates.extend(loc for loc in locations if loc)
     blobs = []
     for c in candidates:
-        b = _norm(c)
-        if b and b not in blobs:
-            blobs.append(b)
+        blobs.extend(b for b in _parts(c) if b not in blobs)
     if not blobs:
         return None
     verdicts = {_classify_one(b) for b in blobs}

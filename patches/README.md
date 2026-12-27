@@ -9,6 +9,7 @@ package, not a patch).
 |---|---|
 | `01-config-remove-redis.diff` | `src/config.py` — delete `redis_url`, `upstash_redis_rest_url`, `upstash_redis_rest_token`. `redis_max_connections` kept only so the now-dead `src/redis_queue.py` still imports. |
 | `02-pyproject-add-jobs-entrypoint.diff` | `pyproject.toml` — add `jobs = "src.pgpipe.cli:main"` to `[project.scripts]`. No dependency changes; `uv.lock` unchanged. |
+| `03-lever-created-at.diff` | `src/core/monitors/lever.py` — fill `date_posted` from Lever's `createdAt` (epoch ms); without it every Lever job looked undated. |
 
 Re-apply after an upstream sync:
 
@@ -16,6 +17,7 @@ Re-apply after an upstream sync:
 cd crawler
 git apply --3way ../patches/01-config-remove-redis.diff
 git apply --3way ../patches/02-pyproject-add-jobs-entrypoint.diff
+git apply --3way ../patches/03-lever-created-at.diff
 ```
 
 ## Why Redis wasn't rewritten in place

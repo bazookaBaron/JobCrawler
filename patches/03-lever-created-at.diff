@@ -1,0 +1,37 @@
+diff --git a/src/core/monitors/lever.py b/src/core/monitors/lever.py
+index 8085b8d..1ce89a7 100644
+--- a/src/core/monitors/lever.py
++++ b/src/core/monitors/lever.py
+@@ -8,6 +8,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import re
++from datetime import UTC, datetime
+ from pathlib import Path
+ from typing import cast
+ 
+@@ -93,6 +94,16 @@ def _parse_salary(salary_range: dict | None) -> dict | None:
+     }
+ 
+ 
++def _created_at_iso(value: object) -> str | None:
++    """``createdAt`` (epoch milliseconds) as ISO-8601 UTC."""
++    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
++        return None
++    try:
++        return datetime.fromtimestamp(value / 1000, UTC).isoformat()
++    except (OverflowError, OSError, ValueError):
++        return None
++
++
+ def _parse_job(posting: dict) -> DiscoveredJob | None:
+     url = posting.get("hostedUrl")
+     if not url:
+@@ -123,6 +134,7 @@ def _parse_job(posting: dict) -> DiscoveredJob | None:
+         employment_type=categories.get("commitment"),
+         job_location_type=posting.get("workplaceType"),
+         base_salary=_parse_salary(posting.get("salaryRange")),
++        date_posted=_created_at_iso(posting.get("createdAt")),
+         metadata=metadata or None,
+     )
+ 
