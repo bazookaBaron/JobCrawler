@@ -5,6 +5,8 @@ No scraper, no description fetch, no R2, no enrichment, no Redis.
 from __future__ import annotations
 
 import json
+import sys
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -206,6 +208,17 @@ def source_name(monitor_type: str, cfg: dict | None) -> str:
     return monitor_type
 
 
+def _facts_reader():
+    """job_facts.facts_of when MARKET_TOTALS=1, else None. Never raises."""
+    try:
+        from src.pgpipe import job_facts
+
+        return job_facts.facts_of if job_facts.enabled() else None
+    except Exception as exc:  # noqa: BLE001 - facts are optional, the crawl is not
+        print(f"[job-facts] off: {type(exc).__name__}", file=sys.stderr)
+        return None
+
+
 async def crawl_board(
     pool: asyncpg.Pool, board: asyncpg.Record, http: httpx.AsyncClient,
     guard: SizeGuard | None = None,
@@ -228,6 +241,9 @@ async def crawl_board(
         "board_slug": board["board_slug"],
         "company_slug": board["company_slug"],
     }
+    facts_of = _facts_reader() if index is not None else None
+    if facts_of is not None:
+        board_dict["with_text"] = True  # pay, experience and skills are read from the text
 
     try:
         result = await _discover(monitor_type, board_dict, http)
@@ -252,6 +268,7 @@ async def crawl_board(
         await mix.refresh()
     # Skip postings whose real posting date is older than the window; keep undated.
     oldest = datetime.now(timezone.utc) - timedelta(days=settings.max_posting_age_days)
+    facts: dict[str, dict] = {}
     for j in jobs:
         rec = _to_record(board["company_slug"], board["board_slug"], source, j)
         if rec is None:
@@ -262,6 +279,9 @@ async def crawl_board(
             dropped_country += 1
             continue
         all_roles.append(rec)
+        if facts_of is not None:
+            with suppress(Exception):  # a job that cannot be read simply has no facts
+                facts[rec[4]] = facts_of(j, rec[14])  # rec[4]=url
         if not keep_role(rec[16]):  # rec[16]=role_family; tech only by default
             dropped += 1
             continue
@@ -275,7 +295,7 @@ async def crawl_board(
         records.append(rec)
 
     if index is not None:
-        index.record_board(board, all_roles, partial=truncated)
+        index.record_board(board, all_roles, partial=truncated, facts=facts)
 
     suppressed = 0
     blocked = bool(guard and records and await guard.refresh())

@@ -72,12 +72,13 @@ class IndexWriter:
         self._seen: set[str] = set()
         self._fh: gzip.GzipFile | None = None
 
-    def record_board(self, board, records: Iterable[tuple], *, partial: bool = False) -> None:
+    def record_board(self, board, records: Iterable[tuple], *, partial: bool = False,
+                     facts: dict[str, dict] | None = None) -> None:
         """`records` are ingest._to_record tuples that passed the url, age and
         country checks. `partial` = the monitor truncated its list, so a posting
-        missing from it may still be open."""
+        missing from it may still be open. `facts` (url -> job_facts) is optional."""
         try:
-            self._record_board(board, records, partial)
+            self._record_board(board, records, partial, facts)
         except Exception as exc:  # noqa: BLE001 - the index must never fail a crawl
             self._failed(exc)
 
@@ -107,7 +108,8 @@ class IndexWriter:
     def summary(self) -> dict[str, int]:
         return {"jobs": self.jobs, "boards": self.boards, "errors": self.errors}
 
-    def _record_board(self, board, records: Iterable[tuple], partial: bool) -> None:
+    def _record_board(self, board, records: Iterable[tuple], partial: bool,
+                      facts: dict[str, dict] | None = None) -> None:
         now = int(time.time())
         slug = board["board_slug"]
         jobs = [
@@ -116,6 +118,9 @@ class IndexWriter:
              "posted_at": _unix(r[15]), "seen": now, "board": slug}
             for r in records
         ]
+        for j in jobs:
+            if facts and facts.get(j["url"]):
+                j["f"] = facts[j["url"]]
         self._write(jobs, {"board_slug": slug, "board_url": board["board_url"], "partial": partial})
         self.boards += 1
         if self.boards % FLUSH_EVERY_BOARDS == 0 and self._fh is not None:
@@ -172,8 +177,16 @@ CREATE VIRTUAL TABLE jobs_fts USING fts5(
 """
 
 
+def _previous_facts(con: sqlite3.Connection) -> dict[str, str]:
+    """url -> facts JSON of the previous index; {} when it has none."""
+    try:
+        return dict(con.execute("SELECT url, data FROM job_facts").fetchall())
+    except sqlite3.Error:
+        return {}
+
+
 def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[str, str],
-               now: int) -> tuple[list[dict], dict[str, int]]:
+               now: int, complete_out: set[str] | None = None) -> tuple[list[dict], dict[str, int]]:
     """Fresh rows + the previous rows allowed to stay. A previous row stays only
     if its board did not answer in full this run and it was seen < 3 days ago.
     An answer without a single posting counts as "not in full": a hiccup at the
@@ -196,9 +209,12 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                     rows[o["url"]] = {
                         **{c: o.get(c) for c in _COLS},
                         "first_seen": o["seen"], "last_seen": o["seen"], "board_slug": o.get("board"),
+                        "facts": o.get("f"),
                     }
     fresh = len(rows)
     complete = answered & listed
+    if complete_out is not None:
+        complete_out.update(complete)
     for r in rows.values():
         r["board_url"] = board_urls.get(r["board_slug"])
         r["company"] = r["company"] or companies.get(r["company_slug"])
@@ -208,6 +224,7 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
         con = sqlite3.connect(previous)
         try:
             con.row_factory = sqlite3.Row
+            old_facts = _previous_facts(con)
             for p in con.execute(f"SELECT {', '.join(_COLS)} FROM jobs"):
                 previous_rows += 1
                 cur = rows.get(p["url"])
@@ -216,6 +233,7 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                     cur["company"] = cur["company"] or p["company"]
                 elif p["board_slug"] not in complete and now - (p["last_seen"] or 0) < CARRY_SECONDS:
                     rows[p["url"]] = dict(p)
+                    rows[p["url"]]["facts"] = old_facts.get(p["url"])
                     carried += 1
                 else:
                     dropped += 1
@@ -227,6 +245,24 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
     return out, {"fresh": fresh, "carried": carried, "dropped": dropped,
                  "previous": previous_rows, "boards_answered": len(answered),
                  "boards_empty": len(answered - listed)}
+
+
+def _add_facts(con: sqlite3.Connection, rows: list[dict]) -> None:
+    """The extra job_facts table (url -> compact JSON), only when facts exist.
+    The jobs table and the schema number stay as they are: readers ignore it."""
+    try:
+        data = [(r["url"], f if isinstance(f, str)
+                 else json.dumps(f, ensure_ascii=False, separators=(",", ":")))
+                for r in rows if (f := r.get("facts"))]
+        if not data:
+            return
+        con.execute("CREATE TABLE job_facts(url TEXT PRIMARY KEY, data TEXT) WITHOUT ROWID")
+        con.executemany("INSERT INTO job_facts VALUES (?, ?)", data)
+        con.commit()
+    except Exception as exc:  # noqa: BLE001 - optional table: the index is published without it
+        print(f"::warning::job-index: job_facts left out ({type(exc).__name__})", file=sys.stderr)
+        con.execute("DROP TABLE IF EXISTS job_facts")
+        con.commit()
 
 
 def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:
@@ -244,6 +280,7 @@ def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:
         con.executemany("INSERT INTO meta VALUES (?, ?)",
                         [("schema", str(SCHEMA_VERSION)), ("built_at", built_at), ("rows", str(len(rows)))])
         con.commit()
+        _add_facts(con, rows)
         con.execute("VACUUM")
     finally:
         con.close()
@@ -252,6 +289,18 @@ def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:
 def _sha256(path: Path) -> str:
     with path.open("rb") as fh:
         return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+BOARDS_FILE = "market_boards.json"   # work folder only, never published
+
+
+def _save_boards(work: Path, complete: set[str], built_at: str) -> None:
+    """Boards that answered in full this run, for `jobs market-totals`."""
+    try:
+        (work / BOARDS_FILE).write_text(
+            json.dumps({"built_at": built_at, "complete": sorted(complete)}), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 - only the market totals need it
+        print(f"::warning::job-index: board list not saved ({type(exc).__name__})", file=sys.stderr)
 
 
 def merge(work: Path, companies: dict[str, str], now: float | None = None) -> dict:
@@ -265,7 +314,9 @@ def merge(work: Path, companies: dict[str, str], now: float | None = None) -> di
     shards = sorted((work / "shards").glob("*.jsonl.gz"))
     if not shards:
         raise JobIndexError("no shard files for this run")
-    rows, counts = merge_rows(shards, work / "previous.sqlite" if has_previous else None, companies, now)
+    complete: set[str] = set()
+    previous = work / "previous.sqlite" if has_previous else None
+    rows, counts = merge_rows(shards, previous, companies, now, complete)
     if not counts["fresh"]:
         raise JobIndexError("the shard files hold no postings; keeping the previous index")
     if len(rows) < MIN_KEEP_RATIO * counts["previous"]:
@@ -279,6 +330,7 @@ def merge(work: Path, companies: dict[str, str], now: float | None = None) -> di
     out.mkdir(parents=True, exist_ok=True)
     db, gz = work / "index.sqlite", out / f"index-{built:%Y%m%dT%H%MZ}.sqlite.gz"
     build_sqlite(rows, db, built_at)
+    _save_boards(work, complete, built_at)
     with db.open("rb") as src, gz.open("wb") as raw, \
             gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=6, mtime=0) as dst:
         shutil.copyfileobj(src, dst, 1 << 20)

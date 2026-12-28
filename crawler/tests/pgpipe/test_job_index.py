@@ -534,3 +534,148 @@ def test_workflow_gives_the_token_only_to_index_steps():
     assert wf["jobs"]["job-index"]["continue-on-error"] is True
     assert "index_on == 'true'" in wf["jobs"]["job-index"]["if"]
     assert wf["jobs"]["finalize"]["needs"] == ["crawl", "linkedin"]      # retention does not wait for the index
+
+
+# --- market facts (switch MARKET_TOTALS) ------------------------------------------------
+
+_DESC = ("<p>About the role. We use Python and Kubernetes. Bachelor's degree in Computer Science "
+         "required. 3+ years of experience. Visa sponsorship is available. Experience with LLMs. "
+         "The salary range is $120,000 - $150,000 per year. SECRETWORD</p>")
+
+
+def _described():
+    job = _job(1, "Senior Software Engineer", posted=_jobs()[0].date_posted)
+    job.description = _DESC
+    job.employment_type = "Full-time"
+    job.job_location_type = "Remote"
+    return [job]
+
+
+async def _shard(monkeypatch, tmp_path, name, switch):
+    monkeypatch.setenv("MARKET_TOTALS", switch)
+    writer = ji.IndexWriter(tmp_path / name)
+    out = await _crawl(monkeypatch, _described(), writer)
+    writer.close()
+    return out, list(ji.read_shard(writer.path))
+
+
+async def test_facts_only_with_the_switch_and_no_description_text(monkeypatch, tmp_path):
+    off_out, off = await _shard(monkeypatch, tmp_path, "off", "")
+    on_out, on = await _shard(monkeypatch, tmp_path, "on", "1")
+    assert off_out == on_out                                   # Postgres statements untouched
+    assert "f" not in off[0]
+    facts = on[0].pop("f")
+    assert {**on[0], "seen": 0} == {**off[0], "seen": 0}
+    assert facts == {"m": "remote", "t": "full_time", "c": "Austin", "p": [120000, 150000, "USD"],
+                     "s": ["Python", "Kubernetes"], "d": 1, "y": 3, "v": 1, "g": 1, "a": 1}
+    assert "SECRETWORD" not in json.dumps([facts, on])
+
+
+async def test_a_failing_extractor_gives_no_facts_and_no_failure(monkeypatch, tmp_path):
+    from src.pgpipe import job_facts
+
+    def boom(*_):
+        raise RuntimeError("bad description")
+
+    monkeypatch.setattr(job_facts, "facts_of", boom)
+    out, lines = await _shard(monkeypatch, tmp_path, "boom", "1")
+    assert out[0]["upserted"] == 1 and "f" not in lines[0] and lines[-1]["board_slug"] == "acme-gh"
+
+
+@pytest.mark.parametrize("text,key,value", [
+    ("We do not offer visa sponsorship for this position, now or in the future.", "v", 0),
+    ("We sponsor local sports teams and community events every year, proudly so.", "v", None),
+    ("A bachelor's degree is preferred but not required; we care about what you build.", "g", None),
+    ("Candidates must hold a Master's degree in Finance, and write clearly every day.", "g", 1),
+    ("Join our friendly team and help customers choose the right coffee every morning.", "a", None),
+])
+def test_facts_stay_unknown_unless_stated(text, key, value):
+    from src.pgpipe.job_facts import facts_of
+
+    job = _job(1, "Clerk")
+    job.description = text + " The office is close to the station and the team is friendly."
+    assert facts_of(job, "US").get(key) == value
+
+
+def _jobs_table(work):
+    con = sqlite3.connect(work / "index.sqlite")
+    try:
+        schema = con.execute("SELECT sql FROM sqlite_master WHERE name = 'jobs'").fetchone()[0]
+        return schema, con.execute("SELECT * FROM jobs ORDER BY url").fetchall()
+    finally:
+        con.close()
+
+
+def _facts_table(work):
+    con = sqlite3.connect(work / "index.sqlite")
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'job_facts'").fetchone():
+            return None
+        return {u: json.loads(d) for u, d in con.execute("SELECT url, data FROM job_facts")}
+    finally:
+        con.close()
+
+
+def test_job_facts_is_an_extra_table_and_the_jobs_table_does_not_change(tmp_path):
+    plain = [_line("u1"), _answered("b1")]
+    with_facts = [{**_line("u1"), "f": {"d": 1}}, _answered("b1")]
+    a = _work(tmp_path / "a", plain)
+    b = _work(tmp_path / "b", with_facts)
+    ji.merge(a, {}, NOW)
+    manifest = ji.merge(b, {}, NOW)
+    assert _jobs_table(a) == _jobs_table(b)
+    assert _facts_table(a) is None and _facts_table(b) == {"u1": {"d": 1}}
+    assert ji.SCHEMA_VERSION == 1 and "boards_answered" in manifest
+    saved = json.loads((b / ji.BOARDS_FILE).read_text(encoding="utf-8"))
+    assert saved["complete"] == ["b1"] and not (b / "out" / ji.BOARDS_FILE).exists()
+
+
+def test_facts_follow_carried_rows(tmp_path):
+    first = _work(tmp_path / "first", [{**_line("u1", "down"), "f": {"y": 2}}, _answered("down")])
+    ji.merge(first, {}, NOW)
+    second = _work(tmp_path / "second", [_line("u2", "up", seen=NOW + DAY), _answered("up")])
+    (second / "previous.sqlite").write_bytes((first / "index.sqlite").read_bytes())
+    (second / "previous.json").write_text(json.dumps({"rows": 1}), encoding="utf-8")
+    ji.merge(second, {}, NOW + DAY)
+    assert _facts_table(second) == {"u1": {"y": 2}}
+    saved = json.loads((second / ji.BOARDS_FILE).read_text(encoding="utf-8"))
+    assert saved["complete"] == ["up"]
+
+
+def test_a_bad_fact_never_fails_the_merge(tmp_path, capsys):
+    work = _work(tmp_path, [{**_line("u1"), "f": {"c": "\ud800"}}, _answered("b1")])
+    assert ji.merge(work, {}, NOW)["rows"] == 1
+    assert _facts_table(work) is None and "job_facts left out" in capsys.readouterr().err
+
+
+def test_market_totals_step_is_switched_and_after_publish():
+    path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "crawl-jobs.yml"
+    wf = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = wf["jobs"]["job-index"]["steps"]
+    names = [s.get("run", "") for s in steps]
+    at = next(i for i, r in enumerate(names) if "market-totals" in r)
+    assert at > next(i for i, r in enumerate(names) if "index-publish" in r)
+    step = steps[at]
+    assert step["if"] == "vars.MARKET_TOTALS == '1'" and step["continue-on-error"] is True
+    assert "env" not in step
+    assert wf["jobs"]["crawl"]["env"]["MARKET_TOTALS"] == "${{ vars.MARKET_TOTALS }}"
+
+
+def test_fast_windows_find_what_the_full_parsers_find():
+    from src.core.experience_extract import extract_experience
+    from src.core.technology_resolve import match_technologies
+    from src.pgpipe.job_facts import _number_windows, _skills
+    from src.report import salary
+
+    filler = "Our team builds friendly products for customers in many places. " * 40
+    for stated in ("The salary range is $120,000 - $150,000 per year.",
+                   "Gehalt: 55.000 € bis 65.000 € brutto pro Jahr.",
+                   "Compensation: USD 90,000 to USD 110,000 annually.",
+                   "Salary: £45,000 - £55,000 per annum.",
+                   "Minimum 4 years of experience with Go, C++, .NET, Node.js and PL/SQL.",
+                   "Mindestens 3 Jahre Berufserfahrung mit SAP und Excel."):
+        text = f"{filler}{stated} {filler}"
+        pay_text, years_text = _number_windows(text)
+        assert salary.normalize(None, pay_text or None) == salary.normalize(None, text), stated
+        assert extract_experience(years_text) == extract_experience(text), stated
+        assert _skills(text) == match_technologies(text), stated
