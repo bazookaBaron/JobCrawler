@@ -24,6 +24,7 @@ from src.pgpipe.seniority import seniority_of
 from src.pgpipe.cleanup import MixGate
 from src.pgpipe.role_classify import classify_role
 from src.pgpipe.tech_filter import TECH_ONLY, is_tech_role
+from src.pgpipe.workday_extras import record_extras
 
 _EMPLOYMENT_MAP = {
     "full-time": "full_time", "fulltime": "full_time", "full time": "full_time",
@@ -298,6 +299,8 @@ async def crawl_board(
             board["board_slug"], len(records), json.dumps(yield_by_country),
             f"partial: list cut short at {len(jobs)} jobs" if truncated else None,
         )
+    if monitor_type == "workday":
+        await record_extras(pool, board_dict, jobs, http, guard)   # never raises
     return {
         "upserted": 0 if blocked else len(records),
         "dropped_nontech": dropped,
