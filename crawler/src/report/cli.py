@@ -72,6 +72,12 @@ async def _cmd_build(
         prev_state, base, _ = store.comparison_base(prev, day)
         result = build.compute_day(df, statuses, usd_per, prev_state, base, day)
         cov = build.coverage(statuses, shards, got, result["postings_raw"], result["df_unique"])
+        build.check_sources(cov, store.previous_coverage(prev))
+        for d in cov["sources_dropped"]:
+            print(
+                f"::warning::{d['source']} {d['what']}: {d['today']} today, usually {d['usual']}",
+                file=sys.stderr,
+            )
         status = build.status_for(cov)
         fx = {"source": fx_source, "as_of": day.isoformat(), "usd_per": usd_per}
         quality = {

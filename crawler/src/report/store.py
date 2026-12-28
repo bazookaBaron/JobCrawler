@@ -126,6 +126,10 @@ def write_file_state(
     meta.write_text(json.dumps({"report_date": report_date.isoformat()}), encoding="utf-8")
 
 
+def previous_coverage(prev: dict | None) -> dict | None:
+    return _j(prev["coverage"]) if prev and prev.get("coverage") else None
+
+
 def comparison_base(
     prev: dict | None, today: date
 ) -> tuple[state.JobState | None, dict | None, date | None]:
