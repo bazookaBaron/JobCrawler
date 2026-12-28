@@ -10,6 +10,9 @@ e.g. {"company": "nvidia", "wd_instance": "wd5", "site": "NVIDIAExternalCareerSi
 POST https://{tenant}.{dc}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
      {"limit": 20, "offset": N, "searchText": "", "appliedFacets": {}}
 paginate by 20 to `total` (at most PGPIPE_WORKDAY_MAX_PAGES pages, never over 100).
+By default paging stops at postings older than MAX_POSTING_AGE_DAYS, which is all
+the job index keeps. board["full_list"] = True (the market report, which counts every
+open job) reads on to the end instead.
 A list cut short (page cap, time budget, or an error after the first page) is
 returned as a truncated MonitorResult, so nothing treats it as the whole board.
 """
@@ -198,7 +201,8 @@ async def discover_workday(board: dict, client: httpx.AsyncClient):
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max(settings.workday_board_timeout_seconds - 45.0, 1.0)
     cut: str | None = None
-    max_pages = max(1, min(_MAX_PAGES, settings.workday_max_pages))
+    full = bool(board.get("full_list"))
+    max_pages = _MAX_PAGES if full else max(1, min(_MAX_PAGES, settings.workday_max_pages))
     for page in range(max_pages):
         offset = page * _PAGE
         if total is not None and offset >= total:
@@ -235,7 +239,7 @@ async def discover_workday(board: dict, client: httpx.AsyncClient):
         # (ingest drops those anyway), so stop paging.
         window = int(settings.max_posting_age_days)
         ages = [_age_days(p.get("postedOn")) for p in postings]
-        if all(a is not None and a >= window for a in ages):
+        if not full and all(a is not None and a >= window for a in ages):
             break
         if len(postings) < _PAGE:
             cut = "short page before the end" if offset + len(postings) < total else None

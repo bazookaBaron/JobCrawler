@@ -202,7 +202,9 @@ async def discover_icims(board: dict, client: httpx.AsyncClient):
         # newest-first listing: a full page of too-old postings ends the crawl
         # (an unreadable or future date is unknown, not old)
         dates = [parse_posted_at(j.date_posted) for j in jobs]
-        if jobs and all(d is not None and d.timestamp() < oldest for d in dates):
+        # (not for the market report, which counts every open job: full_list)
+        if not board.get("full_list") and jobs and all(
+                d is not None and d.timestamp() < oldest for d in dates):
             break
         if not _has_next(page, pr):
             break

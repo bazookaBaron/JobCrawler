@@ -94,11 +94,15 @@ def coverage(statuses: list[dict], shards: int, got: set[int], raw: int, unique:
     by_slug = {s["board_slug"]: s for s in statuses}
     missing_shards = sorted(set(range(shards)) - got)
     failed, by_monitor = [], {}
-    ok = gone = 0
+    ok = gone = partial = 0
     for b in all_boards:
         s = by_slug.get(b["board_slug"])
         st = s["status"] if s else "not_crawled"
-        m = by_monitor.setdefault(b["monitor_type"], {"ok": 0, "failed": 0})
+        m = by_monitor.setdefault(
+            b["monitor_type"], {"ok": 0, "failed": 0, "partial": 0, "jobs": 0, "described": 0}
+        )
+        m["jobs"] += (s or {}).get("jobs") or 0
+        m["described"] += (s or {}).get("described") or 0
         if st == "ok":
             ok += 1
             m["ok"] += 1
@@ -106,16 +110,18 @@ def coverage(statuses: list[dict], shards: int, got: set[int], raw: int, unique:
             gone += 1
             m["failed"] += 1
         else:
-            m["failed"] += 1
+            m["partial" if st == "partial" else "failed"] += 1
+            partial += st == "partial"
             failed.append(
                 {"board_slug": b["board_slug"], "status": st, "error": (s or {}).get("error")}
             )
     total = len(all_boards)
-    ok_companies = {s["company_slug"] for s in statuses if s["status"] == "ok"}
+    ok_companies = {s["company_slug"] for s in statuses if s["status"] in ("ok", "partial")}
     return {
         "boards_total": total,
         "boards_ok": ok,
-        "boards_failed": total - ok - gone,
+        "boards_failed": total - ok - gone - partial,
+        "boards_partial": partial,
         "boards_gone": gone,
         "coverage_pct": sections.pct(ok, total - gone) or 0.0,
         "companies_total": len({b["company_slug"] for b in all_boards}),
@@ -128,6 +134,35 @@ def coverage(statuses: list[dict], shards: int, got: set[int], raw: int, unique:
         "by_monitor": by_monitor,
         "failed_boards_sample": failed[:100],
     }
+
+
+MIN_SOURCE_JOBS = 1000  # smaller sources move too much from day to day to judge
+
+
+def check_sources(cov: dict, prev_cov: dict | None) -> None:
+    """Record in `cov` which sources fell far below their usual size.
+
+    Board coverage alone hid a five-week loss: nearly every Workday board answered
+    "ok" with a sixth of its jobs. The usual size is the last good day's, and shrinks
+    by 3% a day while a source stays low, so a real change is accepted in the end.
+    """
+    before = (prev_cov or {}).get("usual") or {
+        m: {k: v[k] for k in ("jobs", "described") if k in v}
+        for m, v in ((prev_cov or {}).get("by_monitor") or {}).items()
+    }
+    share = report_settings.source_drop_below_pct / 100
+    dropped, usual = [], {}
+    for m, today in cov["by_monitor"].items():
+        usual[m] = {}
+        for what in ("jobs", "described"):
+            was = (before.get(m) or {}).get(what) or 0
+            now = today[what]
+            low = was >= MIN_SOURCE_JOBS and now < was * share
+            if low:
+                dropped.append({"source": m, "what": what, "usual": was, "today": now})
+            usual[m][what] = int(was * 0.97) if low else now
+    cov["usual"] = usual
+    cov["sources_dropped"] = dropped
 
 
 def ok_board_hashes(statuses: list[dict]) -> set[int]:
@@ -256,6 +291,9 @@ def week_bounds(d: date) -> tuple[date, date]:
     return start, start + timedelta(days=6)
 
 
+WORKDAY_OLD_DAYS = 15
+
+
 def compute_day(
     df: pl.DataFrame,
     statuses: list[dict],
@@ -279,6 +317,15 @@ def compute_day(
         ok_board_hashes(statuses),
     )
     df = df.with_columns(pl.Series("is_new", cmp.is_new, dtype=pl.Boolean))
+    # From 22 Nov 2026 Workday lists stopped at postings 15 days old. Reading them to
+    # the end again brings back old jobs, which are not new ones.
+    df = df.with_columns(
+        pl.col("is_new")
+        & ~(
+            (pl.col("source") == "workday")
+            & (pl.col("posted_day").fill_null(today_n) <= today_n - WORKDAY_OLD_DAYS)
+        )
+    )
     df = enrich(df, usd_per, today_n)
 
     extra = {
@@ -329,4 +376,5 @@ def _quality(df: pl.DataFrame, usd_per: dict[str, float]) -> dict:
 
 
 def status_for(cov: dict) -> str:
-    return "ok" if cov["coverage_pct"] >= report_settings.partial_below_pct else "partial"
+    good = cov["coverage_pct"] >= report_settings.partial_below_pct
+    return "ok" if good and not cov.get("sources_dropped") else "partial"

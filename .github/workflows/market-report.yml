@@ -6,7 +6,8 @@ name: market-report
 # per-job, and writes aggregates only:
 #   report_daily.report   exactly 1 row, overwritten every run
 #   report_weekly.report  1 row per ISO week, folded from each daily run
-# Nothing in the `crawler` or `public` schemas is read or written.
+# Nothing in the `crawler` schema is read or written. With the repository variable
+# MARKET_TOTALS=1, Monday's run also copies the finished weeks to public.market_past.
 #
 # 6 crawl shards run in parallel on separate runners (public repo -> free
 # minutes); the build job merges whatever shards finished, so one failed shard
@@ -136,6 +137,15 @@ jobs:
         with:
           path: report-state
           key: report-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Weekly history for the market pages
+        if: ${{ success() && !inputs.dry_run && vars.MARKET_TOTALS == '1' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ "$(date -u +%u)" = 1 ]; then
+            uv run --no-sync python -m src.pgpipe.cli market-backfill
+          fi
 
       - name: Upload dry-run report
         if: ${{ inputs.dry_run }}

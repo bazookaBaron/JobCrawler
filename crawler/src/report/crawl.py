@@ -19,6 +19,7 @@ import polars as pl
 import structlog
 
 from src.core.monitors import BoardGoneError
+from src.pgpipe.config import settings
 from src.pgpipe.http import make_client
 from src.pgpipe.ingest import _discover, _rows_from_result
 from src.pgpipe.throttle import Politeness
@@ -75,17 +76,28 @@ def load_boards() -> list[dict]:
     return rows
 
 
-async def _crawl_board(board: dict, http, pol: Politeness) -> list[dict]:
+def _timeout_for(monitor_type: str) -> float:
+    if monitor_type == "workday":  # up to 100 pages behind one shared request gate
+        return max(report_settings.board_timeout_seconds, settings.workday_board_timeout_seconds)
+    return report_settings.board_timeout_seconds
+
+
+async def _crawl_board(board: dict, http, pol: Politeness) -> tuple[list[dict], bool]:
+    """-> (rows, whether the board's list was cut short)."""
     board_dict = {
         "board_url": board["board_url"],
         "metadata": board["monitor_config"] or {},
         "board_slug": board["board_slug"],
         "company_slug": board["company_slug"],
+        # The report counts every open job and reads pay and skills from the text;
+        # the job index, which shares these readers, wants neither.
+        "full_list": True,
+        "with_text": True,
     }
     async with pol.slot(board["board_url"]):
         result = await asyncio.wait_for(
             _discover(board["monitor_type"], board_dict, http),
-            timeout=report_settings.board_timeout_seconds,
+            timeout=_timeout_for(board["monitor_type"]),
         )
     out: list[dict] = []
     for job in _rows_from_result(result):
@@ -96,7 +108,7 @@ async def _crawl_board(board: dict, http, pol: Politeness) -> list[dict]:
             continue
         if r is not None:
             out.append(r)
-    return out
+    return out, bool(getattr(result, "truncated", False))
 
 
 async def crawl_shard(shard: int, shards: int, out_dir: Path) -> dict:
@@ -106,17 +118,21 @@ async def crawl_shard(shard: int, shards: int, out_dir: Path) -> dict:
     started = time.monotonic()
     rows: list[dict] = []
     status: list[dict] = []
+    # Workday boards share one request gate, so only a few run at once (more would push
+    # each other into the timeout) and they have their own workers from the start.
     queue: asyncio.Queue[dict] = asyncio.Queue()
+    workday: asyncio.Queue[dict] = asyncio.Queue()
     for b in boards:
-        queue.put_nowait(b)
+        (workday if b["monitor_type"] == "workday" else queue).put_nowait(b)
+    stop_at = started + report_settings.shard_minutes * 60
 
     pol = Politeness()
     http = make_client()
 
-    async def worker() -> None:
+    async def worker(source: asyncio.Queue[dict]) -> None:
         while True:
             try:
-                b = queue.get_nowait()
+                b = source.get_nowait()
             except asyncio.QueueEmpty:
                 return
             entry = {
@@ -125,13 +141,24 @@ async def crawl_shard(shard: int, shards: int, out_dir: Path) -> dict:
                 "monitor_type": b["monitor_type"],
                 "status": "failed",
                 "jobs": 0,
+                "described": 0,
                 "error": None,
             }
             for attempt in range(1, report_settings.board_attempts + 1):
+                if time.monotonic() >= stop_at:
+                    entry["error"] = entry["error"] or "not started: the shard ran out of time"
+                    break
                 try:
-                    got = await _crawl_board(b, http, pol)
+                    got, cut = await _crawl_board(b, http, pol)
                     rows.extend(got)
-                    entry.update(status="ok", jobs=len(got), error=None)
+                    # A list cut short still counts its jobs, but not as a board that was
+                    # read: the jobs it is missing were not removed.
+                    entry.update(
+                        status="partial" if cut else "ok",
+                        jobs=len(got),
+                        described=sum(1 for r in got if r["desc_len"]),
+                        error="list cut short" if cut else None,
+                    )
                     break
                 except BoardGoneError as gone:
                     entry.update(status="gone", error=f"gone: {gone}"[:300])
@@ -143,7 +170,10 @@ async def crawl_shard(shard: int, shards: int, out_dir: Path) -> dict:
             status.append(entry)
 
     try:
-        await asyncio.gather(*[worker() for _ in range(max(1, report_settings.concurrency))])
+        await asyncio.gather(
+            *[worker(queue) for _ in range(max(1, report_settings.concurrency))],
+            *[worker(workday) for _ in range(max(1, settings.workday_max_boards))],
+        )
     finally:
         await http.aclose()
 
@@ -164,7 +194,8 @@ async def crawl_shard(shard: int, shards: int, out_dir: Path) -> dict:
         "shards": shards,
         "boards": len(boards),
         "boards_ok": ok,
-        "boards_failed": len(status) - ok,
+        "boards_partial": sum(1 for s in status if s["status"] == "partial"),
+        "boards_failed": sum(1 for s in status if s["status"] in ("failed", "gone")),
         "jobs": len(rows),
         "elapsed_s": summary["elapsed_s"],
     }

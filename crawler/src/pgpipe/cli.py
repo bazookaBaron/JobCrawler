@@ -34,6 +34,9 @@
                                  also write every US/IN/EU posting of ANY role to a local shard
                                  file for the all-roles index (default: $JOB_INDEX_OUT, off if empty)
     jobs index-upload-shard --file FILE --label NAME
+    jobs market-totals --dir DIR [--dry-run] [--unmapped-out FILE]
+                                 daily market totals (public.market_*) from a merged work folder
+    jobs market-backfill [--dry-run]  weekly history (public.market_past) from report_weekly
     jobs index-fetch --dir DIR   previous index + this run's shard files from the private release
     jobs index-merge --dir DIR   carry-over + 60% guard -> SQLite/FTS5 + manifest in DIR/out
     jobs index-publish --dir DIR upload the index, then the manifest; keep the newest 3
@@ -405,6 +408,46 @@ def _cmd_index(cmd: str, work: str | None = None, file: str | None = None,
     return 0
 
 
+async def _cmd_market_totals(work: str, dry_run: bool, unmapped_out: str | None) -> int:
+    """Exit 0 also when the tables do not exist yet; 1 with an ::error:: on failure."""
+    try:
+        from src.pgpipe import market_totals
+
+        totals = market_totals.build(Path(work))
+        summary = totals.summary()
+        if unmapped_out:          # job titles go to a local file, never to the (public) log
+            Path(unmapped_out).write_text(
+                "".join(f"{n}\t{t}\n" for t, n in totals.unmapped_titles), encoding="utf-8")
+        if not dry_run:
+            pool = await connect()
+            try:
+                async with pool.acquire() as conn:
+                    summary["written"] = await market_totals.write(conn, totals)
+            finally:
+                await pool.close()
+        _p({"market_totals": summary})
+    except Exception as exc:  # noqa: BLE001 - type only: no row data in public logs
+        print(f"::error::market-totals failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
+async def _cmd_market_backfill(dry_run: bool) -> int:
+    try:
+        from src.pgpipe import market_past
+
+        pool = await connect()
+        try:
+            async with pool.acquire() as conn:
+                _p({"market_backfill": await market_past.backfill(conn, dry_run=dry_run)})
+        finally:
+            await pool.close()
+    except Exception as exc:  # noqa: BLE001 - type only: no row data in public logs
+        print(f"::error::market-backfill failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
 async def _cmd_stats() -> int:
     pool = await connect()
     try:
@@ -463,6 +506,12 @@ def main() -> None:
     up.add_argument("--label", required=True)
     for name in ("index-fetch", "index-merge", "index-publish"):
         sub.add_parser(name).add_argument("--dir", required=True)
+    mt = sub.add_parser("market-totals", help="daily market totals from a merged index work folder")
+    mt.add_argument("--dir", required=True)
+    mt.add_argument("--dry-run", action="store_true", help="counts only, no database")
+    mt.add_argument("--unmapped-out", help="local file for the top 30 titles without a role")
+    sub.add_parser("market-backfill", help="weekly history from the market report").add_argument(
+        "--dry-run", action="store_true", help="counts only, nothing written")
     sub.add_parser("db-size")
     cp = sub.add_parser("close-stale")
     cp.add_argument("--days", type=int, default=None)
@@ -529,6 +578,10 @@ def main() -> None:
         rc = _cmd_index(args.cmd, file=args.file, label=args.label)
     elif args.cmd in ("index-fetch", "index-merge", "index-publish"):
         rc = _cmd_index(args.cmd, work=args.dir)
+    elif args.cmd == "market-totals":
+        rc = asyncio.run(_cmd_market_totals(args.dir, args.dry_run, args.unmapped_out))
+    elif args.cmd == "market-backfill":
+        rc = asyncio.run(_cmd_market_backfill(args.dry_run))
     elif args.cmd == "stats":
         rc = asyncio.run(_cmd_stats())
     else:  # pragma: no cover

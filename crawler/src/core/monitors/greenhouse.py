@@ -210,9 +210,11 @@ async def discover(board: dict, client: httpx.AsyncClient, pw=None) -> list[Disc
         )
 
     url = _api_url(token)
-    # content=false: the pgpipe pipeline stores no descriptions, and content=true
-    # multiplies the payload (full HTML bodies) for every board.
-    response = await client.get(url, params={"content": "false"})
+    # The job index stores no descriptions and content=true makes the reply about ten
+    # times larger, so the text is only asked for by callers that read pay, experience
+    # or skills from it: they set board["with_text"].
+    content = "true" if board.get("with_text") else "false"
+    response = await client.get(url, params={"content": content})
     if response.status_code == 404:
         # Greenhouse returns 404 when the board token has been deleted
         # upstream — i.e. the company removed the board. Surface this

@@ -127,6 +127,8 @@ jobs:
       # must fit, and shards connect 20 s apart (connect() also retries with backoff).
       PGPIPE_POOL_MAX: "1"
       PGPIPE_SHARD_STAGGER: "20"
+      # repo variable, off unless "1": also keep compact facts per posting for the market totals
+      MARKET_TOTALS: ${{ vars.MARKET_TOTALS }}
       INDEX_ON: ${{ secrets.JOB_INDEX_REPO != '' && secrets.JOB_INDEX_TOKEN != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -243,6 +245,12 @@ jobs:
           JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
           JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
         run: uv run --no-sync jobs index-publish --dir "$INDEX_DIR"
+      - name: Market totals (counts only; off unless the repo variable MARKET_TOTALS is 1)
+        # no status function in `if`: runs only when the merge and publish above succeeded
+        if: vars.MARKET_TOTALS == '1'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: uv run --no-sync jobs market-totals --dir "$INDEX_DIR"
       - name: Index summary
         if: always()
         run: |
