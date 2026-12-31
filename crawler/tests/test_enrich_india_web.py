@@ -37,6 +37,14 @@ def test_name_and_sector():
     assert w.sector_of("Welcome", "hello", "acme.in") == ("unknown", "other")
 
 
+def test_names_are_tidied_and_say_the_sector():
+    assert w.tidy_name("Welcome to Acme Pvt Ltd | Best pumps in India") == "Acme Pvt Ltd"
+    assert w.tidy_name("Acme Group \\u2013 Exporters") == "Acme Group"
+    assert w.tidy_name("V-Mart Retail Ltd") == "V-Mart Retail Ltd"
+    assert w.sector_from_name("Solaris Legal")[0] == "legal"
+    assert w.sector_from_name("Acme") is None and w.sector_from_name("Acme Hospital and School") is None
+
+
 def crawl(monkeypatch, pages):
     class Site:
         def __init__(self, *_): self.robots = {}

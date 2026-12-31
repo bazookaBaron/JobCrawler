@@ -28,7 +28,7 @@ from pathlib import Path
 from src.pgpipe import enrich_common as ec
 from src.pgpipe import enrich_regions as er
 from src.pgpipe import lead_region as lr
-from src.pgpipe.enrich_india_web import _SCHEME
+from src.pgpipe.enrich_india_web import _SCHEME, sector_from_name, tidy_name
 
 EMPLOYERS = Path(__file__).resolve().parents[2] / "data" / "employer_list.csv"
 MAX_CONTACTS, ROTATION_DAYS = 10, 30
@@ -188,6 +188,10 @@ def read_leads(con: sqlite3.Connection) -> list[dict]:
         d = dict(r)
         d["regions"] = tuple(filter(None, (d["regions"] or "").split(",")))
         d["sector"] = sectors.get(d["domain"])
+        if d["origin"] == "web_index":
+            d["company"] = tidy_name(d["company"])
+            if d["sector"] != "education" and (named := sector_from_name(d["company"])):
+                d["sector"], d["family"] = named
         out.append(d)
     return out
 

@@ -63,9 +63,9 @@ SECTORS = [(s, f, re.compile(rf"\b(?:{w})", re.I)) for s, f, w in (
     ("retail", "sales", r"retail|store|supermarket|jewell|fashion|apparel|e-?commerce|shop"),
     ("marketing_media", "marketing", r"digital marketing|advertis|media|branding|seo\b|public relations|event management|film"),
     ("staffing", "hr", r"staffing|manpower|payroll|hr consult|security services|facility management|executive search"),
-    ("legal", "legal", r"law firm|advocate|legal services|attorney"),
+    ("legal", "legal", r"law firm|advocate|legal|attorney"),
     ("ngo", "other", r"ngo\b|foundation|non-?profit|charit|trust\b|social development"),
-    ("energy", "manufacturing", r"solar|renewable|power plant|energy|oil and gas"),
+    ("energy", "manufacturing", r"solar\b|renewable|power plant|energy|oil and gas"),
 )]
 
 
@@ -100,6 +100,20 @@ def employer_name(tree: HTMLParser, domain: str) -> str:
                                                            len(flat) >= 5 and brand[:5] == flat[:5]):
             return c
     return brand.upper() if len(brand) <= 4 else brand.capitalize()
+
+
+def tidy_name(name: str) -> str:
+    """'Welcome to Acme Pvt Ltd | Best pumps in India' -> 'Acme Pvt Ltd'"""
+    name = re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), name)
+    name = re.sub(r"^\s*welcome to\s+", "", name, flags=re.I)
+    first = re.split(r"\s*[|–—•]\s*|\s+-\s+|-\s+", name)[0].strip(" -|.,")
+    return first if len(first) >= 3 else name.strip()
+
+
+def sector_from_name(name: str) -> tuple[str, str] | None:
+    """The employer's own name says more than the words on its page. None when it says nothing, or several things."""
+    hits = [(s, f) for s, f, rx in SECTORS if rx.search(name)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def sector_of(head: str, body: str, domain: str) -> tuple[str, str]:
