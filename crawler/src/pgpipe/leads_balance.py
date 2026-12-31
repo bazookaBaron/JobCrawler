@@ -180,10 +180,13 @@ def plan(state: State, region: str, employers: list[dict], today: date | None = 
 
 def read_leads(con: sqlite3.Connection) -> list[dict]:
     con.row_factory = sqlite3.Row
-    out = []
+    out, sectors = [], {}
+    if con.execute("select 1 from sqlite_master where name='employer'").fetchone():
+        sectors = dict(map(tuple, con.execute("select domain, sector from employer")))
     for r in con.execute("select * from lead order by confidence desc, seen_at"):
         d = dict(r)
         d["regions"] = tuple(filter(None, (d["regions"] or "").split(",")))
+        d["sector"] = sectors.get(d["domain"])
         out.append(d)
     return out
 
@@ -194,8 +197,11 @@ def prepare(state: State, leads: list[dict]) -> tuple[list[dict], list[dict], di
     have = collections.Counter()
     for c in state.contacts:
         have[c["slug"]] += c["n"]
-    seen = set()
+    seen, by_domain = set(), {c["domain"]: s for s, c in state.companies.items() if c["domain"]}
     for x in leads:
+        if x["company_slug"] not in state.companies:         # the same employer under a slug we already have
+            known = by_domain.get(x["domain"]) or by_domain.get(ec.registrable(x["email"].split("@")[1]))
+            x = {**x, "company_slug": known or x["company_slug"]}
         k = key_hash(x["company_slug"], x["email"])
         local = x["email"].split("@")[0]
         if x["mx"] != 1:
@@ -206,7 +212,7 @@ def prepare(state: State, leads: list[dict]) -> tuple[list[dict], list[dict], di
             skip["not a role mailbox"] += 1
         elif have[x["company_slug"]] >= MAX_CONTACTS:
             skip["company full"] += 1
-        elif x["company_slug"] not in state.companies and x["origin"] != "employer_list":
+        elif x["company_slug"] not in state.companies and x["origin"] == "company":
             skip["company gone"] += 1
         else:
             seen |= {k, x["email"]}
@@ -256,6 +262,7 @@ def summary(state: State, leads: list[dict]) -> tuple[dict, list, list, list]:
         "add_by_source": dict(count(x["source"] for x in add)),
         "add_by_origin": dict(count(x["origin"] for x in add)),
         "add_region_by": dict(count(x["country_how"] for x in add)),
+        "add_by_sector": dict(count(x["sector"] for x in add if x.get("sector")).most_common()),
         "add_by_profession": {r: dict(count(x["family"] or "none" for x in add if x["country"] == r).most_common()) for r in ("IN", "EU")},
     }, resolved, add, new
 
@@ -304,9 +311,10 @@ async def _main(a) -> dict:
             return {"region": a.region, "targets": dict(collections.Counter(t["origin"] for t in rows))}
         leads = []
         if a.leads:
-            con = sqlite3.connect(f"file:{a.leads}?mode=ro", uri=True)
-            leads = read_leads(con)
-            con.close()
+            for path in a.leads:
+                con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+                leads += read_leads(con)
+                con.close()
         report, resolved, add, new = summary(state, leads)
         if a.cmd == "load" and a.write:
             if not ready:
@@ -324,7 +332,7 @@ def main() -> None:
     for name in ("report", "load", "plan"):
         p = sub.add_parser(name)
         p.add_argument("--snapshot")
-        p.add_argument("--leads", required=name == "load")
+        p.add_argument("--leads", nargs="+", required=name == "load")
     sub.choices["load"].add_argument("--write", action="store_true")
     sub.choices["plan"].add_argument("--region", choices=["IN", "EU", "US"], required=True)
     sub.choices["plan"].add_argument("--out", required=True)
