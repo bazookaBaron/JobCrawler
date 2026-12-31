@@ -27,8 +27,8 @@ from pathlib import Path
 
 from src.pgpipe import enrich_common as ec
 from src.pgpipe import enrich_regions as er
-from src.pgpipe.enrich_india_web import _SCHEME
 from src.pgpipe import lead_region as lr
+from src.pgpipe.enrich_india_web import _SCHEME
 
 EMPLOYERS = Path(__file__).resolve().parents[2] / "data" / "employer_list.csv"
 MAX_CONTACTS, ROTATION_DAYS = 10, 30
