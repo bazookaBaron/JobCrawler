@@ -2,6 +2,7 @@
 
     python -m src.pgpipe.enrich_regions sites   --targets targets.tsv --out leads.db --max-minutes 30
     python -m src.pgpipe.enrich_regions adverts --adverts adverts.tsv --out leads.db --max-minutes 8
+    python -m src.pgpipe.enrich_regions verify  --out leads.db --max-minutes 15
 
 targets.tsv: slug, name, domain, region, family, us, in, eu, origin('company'|'employer_list'). No header.
 adverts.tsv: slug, name, domain, url, us, in, eu (public Workday advert addresses). No header.
@@ -52,7 +53,7 @@ _FILLER = (r"india|ind|in|uk|us|usa|eu|emea|europe|global|group|corporate|corp|h
            r"nurse|nursing|medical|doctors?|teachers?|faculty|engineering|it|sales|retail|plant|\d{1,2}")
 _FILLER_WORDS = re.compile(rf"^(?:{_FILLER})$", re.I)
 _JOINED = re.compile(rf"^(?:{_HR})(?:{_FILLER})$|^(?:{_FILLER})(?:{_HR})$", re.I)
-_NOT_HIRING = re.compile(r"accommodat|accessib|disabilit|privacy|data protection|datenschutz|fraud|scam|phishing|fake|imposter|impersonat|"
+_NOT_HIRING = re.compile(r"accommodat|accessib|disabilit|privacy|data protection|datenschutz|fraud|scam|phishing|fake|imposter|impersonat|suspicious|do not respond|report (?:it|this|any)|"
                          r"\bdelete\b|withdraw|grievance|harassment|unsubscribe|job alert", re.I)
 
 
@@ -332,6 +333,37 @@ async def run_sites(targets: list[dict], con, max_minutes: float) -> dict:
     return {**stats, "left": len(todo), "requests": gate.requests, "seconds": round(time.monotonic() - started)}
 
 
+async def verify(con, max_minutes: float) -> dict:
+    """Read each stored source page once more; a mailbox the page no longer shows, or shows for something else, is removed."""
+    con.execute("CREATE TABLE IF NOT EXISTS verified(company_slug TEXT, email TEXT, PRIMARY KEY(company_slug,email))")
+    rows = con.execute("""SELECT l.company_slug, l.email, l.domain, l.source_url, l.origin FROM lead l LEFT JOIN verified v USING(company_slug,email)
+                          WHERE l.source='website' AND v.email IS NULL""").fetchall()
+    todo, gate, dns, stats, end = collections.deque(rows), Gate(), {}, collections.Counter(), time.monotonic() + max_minutes * 60
+    async with gate.client(timeout=15.0, follow_redirects=False, trust_env=False) as client:
+        async def worker() -> None:
+            while todo and time.monotonic() < end:
+                slug, email, domain, url, origin = todo.popleft()
+                site = Site(client, domain, dns)
+                try:
+                    got = await site.page(url) if await allowed(site, gate, url) else None
+                except Exception:  # noqa: BLE001
+                    got = None
+                if not got:
+                    stats["unreadable"] += 1
+                    continue
+                careers = origin != "web_index" and bool(_LINK_KINDS[0].search(urlparse(got[0]).path))
+                ok = email in shared_from_html(got[1], domain, careers)
+                stats["confirmed" if ok else "removed"] += 1
+                with con:
+                    if ok:
+                        con.execute("INSERT OR IGNORE INTO verified VALUES(?,?)", (slug, email))
+                    else:
+                        con.execute("DELETE FROM lead WHERE company_slug=? AND email=?", (slug, email))
+
+        await asyncio.gather(*(worker() for _ in range(CONCURRENCY)))
+    return {**stats, "left": len(todo)}
+
+
 _WD = re.compile(r"^https://([\w-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/]+)(/job/.+)$")
 
 
@@ -378,7 +410,7 @@ async def run_adverts(rows: list[tuple[dict, str]], con, max_minutes: float) -> 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["sites", "adverts"])
+    ap.add_argument("what", choices=["sites", "adverts", "verify"])
     ap.add_argument("--targets")
     ap.add_argument("--adverts")
     ap.add_argument("--out", required=True)
@@ -388,6 +420,8 @@ def main() -> None:
     con = open_out(a.out)
     if a.what == "sites":
         res = asyncio.run(run_sites([target(*r) for r in _rows(a.targets)], con, a.max_minutes))
+    elif a.what == "verify":
+        res = asyncio.run(verify(con, a.max_minutes))
     else:
         rows = [(target(r[0], r[1], r[2], "", "", *r[4:7]), r[3]) for r in _rows(a.adverts)]
         res = asyncio.run(run_adverts(rows, con, a.max_minutes))

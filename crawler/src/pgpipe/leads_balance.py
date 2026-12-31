@@ -27,6 +27,7 @@ from pathlib import Path
 
 from src.pgpipe import enrich_common as ec
 from src.pgpipe import enrich_regions as er
+from src.pgpipe.enrich_india_web import _SCHEME
 from src.pgpipe import lead_region as lr
 
 EMPLOYERS = Path(__file__).resolve().parents[2] / "data" / "employer_list.csv"
@@ -204,7 +205,9 @@ def prepare(state: State, leads: list[dict]) -> tuple[list[dict], list[dict], di
             x = {**x, "company_slug": known or x["company_slug"]}
         k = key_hash(x["company_slug"], x["email"])
         local = x["email"].split("@")[0]
-        if x["mx"] != 1:
+        if x["origin"] == "web_index" and _SCHEME.search(x["company"]):
+            skip["looks like a government scheme"] += 1
+        elif x["mx"] != 1:
             skip["domain takes no mail or not verified"] += 1
         elif k in state.known or k in seen or x["email"] in seen:
             skip["already stored"] += 1

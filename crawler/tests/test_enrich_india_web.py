@@ -66,3 +66,19 @@ def test_loader_uses_the_company_we_already_have():
     report, _, add, new = lb.summary(state, lb.read_leads(con))
     assert [x["company_slug"] for x in add] == ["acme", "new-in"] and [c["slug"] for c in new] == ["new-in"]
     assert report["add_by_sector"] == {"manufacturing": 1} and report["add_by_region"] == {"IN": 2}
+
+
+def test_verify_drops_what_the_page_no_longer_shows(monkeypatch):
+    class Site:
+        def __init__(self, *_): self.robots = {}
+        async def page(self, url):
+            return (url, "<p>Write to hr@acme.in</p><p>Report any suspicious mail to careers@acme.in</p>") if "acme" in url else None
+
+    async def yes(*_): return True
+    monkeypatch.setattr(er, "Site", Site)
+    monkeypatch.setattr(er, "allowed", yes)
+    con = er.open_out(":memory:")
+    for dom, box in (("acme.in", "hr"), ("acme.in", "careers"), ("acme.in", "jobs"), ("down.in", "hr")):
+        er.save(con, er.target(dom, dom, dom, "IN", origin="web_index"), f"{box}@{dom}", f"https://{dom}/careers", "website", True)
+    assert asyncio.run(er.verify(con, 1)) == {"confirmed": 1, "removed": 2, "unreadable": 1, "left": 0}
+    assert {r[0] for r in con.execute("select email from lead")} == {"hr@acme.in", "hr@down.in"}

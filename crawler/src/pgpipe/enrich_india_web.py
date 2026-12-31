@@ -41,6 +41,7 @@ _NOT_EMPLOYER = re.compile(r"job|naukri|sarkar|career|vacan|recruit|result|exam|
                            r"employment|walkin|hiring|hire|resume|fresher|intern|scholar|coupon|casino|bet|satta|escort", re.I)
 _PORTAL = re.compile(r"sarkari|admit card|latest (?:govt|government) jobs|job portal|job alert|free job|jobs? board|find (?:your )?(?:dream )?jobs?\b|"
                      r"exam result|answer key|domain (?:is )?for sale|buy this domain|parked", re.I)
+_SCHEME = re.compile(r"\b(?:yojana|bharti|sarkari|govt|government|recruitment)\b", re.I)      # look-alikes of public schemes
 _INDIA = re.compile(r"\bindia\b|\bindian\b|\+\s?91\b|\bpvt\b|₹|\b(?:mumbai|delhi|bengaluru|bangalore|hyderabad|chennai|kolkata|pune|ahmedabad|jaipur|"
                     r"surat|lucknow|noida|gurgaon|gurugram|kochi|coimbatore|indore|bhopal|nagpur|vadodara|chandigarh|kerala|gujarat|maharashtra|"
                     r"karnataka|tamil nadu|telangana|rajasthan|punjab|haryana)\b", re.I)
@@ -201,7 +202,7 @@ async def crawl_employer(client, gate: er.Gate, dns: dict, domain: str, urls: li
             head = " ".join([*(t.text(strip=True) for t in tree.css("title,h1")), *(m.attributes.get("content") or "" for m in tree.css("meta[name='description']"))])
             tree.strip_tags(["script", "style", "noscript"])
             body = tree.body.text(separator=" ", strip=True) if tree.body else ""
-            if _PORTAL.search(head) or pages == 1 and _PORTAL.search(body[:1500]):
+            if _PORTAL.search(head) or _SCHEME.search(name) or pages == 1 and _PORTAL.search(body[:1500]):
                 return "not_employer", pages, {}, info
             india = india or bool(_INDIA.search(head + " " + body))
             if not info:
