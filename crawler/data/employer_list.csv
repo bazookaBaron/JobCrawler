@@ -1,0 +1,1142 @@
+region,family,domain,name
+IN,healthcare,apollohospitals.com,Apollo Hospitals
+IN,healthcare,fortishealthcare.com,Fortis Healthcare
+IN,healthcare,maxhealthcare.in,Max Healthcare
+IN,healthcare,manipalhospitals.com,Manipal Hospitals
+IN,healthcare,narayanahealth.org,Narayana Health
+IN,healthcare,medanta.org,Medanta
+IN,healthcare,asterdmhealthcare.in,Aster DM Healthcare
+IN,healthcare,kimshospitals.com,KIMS Hospitals
+IN,healthcare,carehospitals.com,CARE Hospitals
+IN,healthcare,rainbowhospitals.in,Rainbow Hospitals
+IN,healthcare,aravind.org,Aravind Eye Care
+IN,healthcare,sankaraeye.com,Sankara Eye
+IN,healthcare,lvpei.org,LV Prasad Eye Institute
+IN,healthcare,vasaneye.com,Vasan Eye Care
+IN,healthcare,agarwals.co.in,Agarwals
+IN,healthcare,dragarwal.com,Dr Agarwals Eye Hospital
+IN,healthcare,drlalpathlabs.com,Dr Lal PathLabs
+IN,healthcare,metropolisindia.com,Metropolis Healthcare
+IN,healthcare,thyrocare.com,Thyrocare
+IN,healthcare,srlworld.com,SRL
+IN,healthcare,yashodahospitals.com,Yashoda Hospitals
+IN,healthcare,sterlinghospitals.com,Sterling Hospitals
+IN,healthcare,shalby.org,Shalby Hospitals
+IN,healthcare,cimshospital.org,CIMS Hospital
+IN,healthcare,kokilabenhospital.com,Kokilaben Hospital
+IN,healthcare,hindujahospital.com,Hinduja Hospital
+IN,healthcare,jaslokhospital.net,Jaslok Hospital
+IN,healthcare,breachcandyhospital.org,Breach Candy Hospital
+IN,healthcare,lilavatihospital.com,Lilavati Hospital
+IN,healthcare,nanavatihospital.org,Nanavati Hospital
+IN,healthcare,rubyhall.com,Ruby Hall Clinic
+IN,healthcare,sahyadrihospital.com,Sahyadri Hospitals
+IN,healthcare,jehangirhospital.com,Jehangir Hospital
+IN,healthcare,dmhospital.org,Deenanath Mangeshkar Hospital
+IN,healthcare,sgrh.com,Sir Ganga Ram Hospital
+IN,healthcare,blkmaxhospital.com,BLK Max Hospital
+IN,healthcare,artemishospitals.com,Artemis Hospitals
+IN,healthcare,parashospitals.com,Paras Hospitals
+IN,healthcare,cloudninecare.com,Cloudnine
+IN,healthcare,motherhoodindia.com,Motherhood Hospitals
+IN,healthcare,sakraworldhospital.com,Sakra World Hospital
+IN,healthcare,sparshhospital.com,Sparsh Hospital
+IN,healthcare,columbiaasia.com,Columbia Asia
+IN,healthcare,gleneaglesglobalhospitals.com,Gleneagles Global Hospitals
+IN,healthcare,kauveryhospital.com,Kauvery Hospital
+IN,healthcare,kmchhospitals.com,KMCH
+IN,healthcare,psghospitals.com,PSG Hospitals
+IN,healthcare,gknmhospital.org,GKNM Hospital
+IN,healthcare,miotinternational.com,MIOT International
+IN,healthcare,simshospitals.com,SIMS Hospital
+IN,healthcare,rajagirihospital.com,Rajagiri Hospital
+IN,healthcare,lakeshorehospital.com,Lakeshore Hospital
+IN,healthcare,amritahospitals.org,Amrita Hospitals
+IN,healthcare,bmhospital.in,Baby Memorial Hospital
+IN,healthcare,cmch-vellore.edu,CMC Vellore
+IN,healthcare,hcgoncology.com,HCG Oncology
+IN,healthcare,amrihospitals.in,AMRI Hospitals
+IN,healthcare,peerlesshospital.com,Peerless Hospital
+IN,healthcare,ilshospitals.com,ILS Hospitals
+IN,healthcare,medicasynergie.in,Medica
+IN,healthcare,woodlandshospital.in,Woodlands Hospital
+IN,healthcare,portea.com,Portea
+IN,healthcare,practo.com,Practo
+IN,healthcare,1mg.com,1mg
+IN,healthcare,pharmeasy.in,PharmEasy
+IN,healthcare,netmeds.com,Netmeds
+IN,healthcare,medplusmart.com,MedPlus
+IN,healthcare,clovedental.in,Clove Dental
+IN,healthcare,ivfindia.net,IVF
+IN,healthcare,indiraivf.com,Indira IVF
+IN,healthcare,novaivffertility.com,Nova IVF Fertility
+IN,healthcare,nephroplus.com,NephroPlus
+IN,healthcare,healthians.com,Healthians
+IN,healthcare,redcliffelabs.com,Redcliffe Labs
+IN,healthcare,vijayadiagnostic.com,Vijaya Diagnostic
+IN,healthcare,neubergdiagnostics.com,Neuberg Diagnostics
+IN,healthcare,regencyhealthcare.in,Regency
+IN,healthcare,asarfihospital.com,Asarfi Hospital
+IN,healthcare,yatharthhospitals.com,Yatharth Hospitals
+IN,healthcare,metrohospitals.com,Metro Hospitals
+IN,healthcare,ujalacygnus.com,Ujala Cygnus
+IN,healthcare,parkhospital.in,Park Hospital
+IN,healthcare,jupiterhospital.com,Jupiter Hospital
+IN,healthcare,wockhardthospitals.com,Wockhardt Hospitals
+IN,healthcare,suryahospitals.com,Surya Hospitals
+IN,science_research,sunpharma.com,Sun Pharma
+IN,science_research,drreddys.com,Dr Reddys
+IN,science_research,cipla.com,Cipla
+IN,science_research,lupin.com,Lupin
+IN,science_research,zyduslife.com,Zydus
+IN,science_research,torrentpharma.com,Torrent Pharma
+IN,science_research,alembicpharmaceuticals.com,Alembic Pharmaceuticals
+IN,science_research,glenmarkpharma.com,Glenmark
+IN,science_research,biocon.com,Biocon
+IN,science_research,syngeneintl.com,Syngene
+IN,science_research,divislabs.com,Divis Laboratories
+IN,science_research,aurobindo.com,Aurobindo
+IN,science_research,hetero.com,Hetero
+IN,science_research,msnlabs.com,MSN Labs
+IN,science_research,natcopharma.co.in,Natco Pharma
+IN,science_research,granulesindia.com,Granules India
+IN,science_research,lauruslabs.com,Laurus Labs
+IN,science_research,ipca.com,Ipca Laboratories
+IN,science_research,ajantapharma.com,Ajanta Pharma
+IN,science_research,alkemlabs.com,Alkem
+IN,science_research,mankindpharma.com,Mankind Pharma
+IN,science_research,intaspharma.com,Intas
+IN,science_research,macleodspharma.com,Macleods
+IN,science_research,jbpharma.com,JB Pharma
+IN,science_research,unichemlabs.com,Unichem
+IN,science_research,wockhardt.com,Wockhardt
+IN,science_research,strides.com,Strides
+IN,science_research,emcure.com,Emcure
+IN,science_research,bharatbiotech.com,Bharat Biotech
+IN,science_research,seruminstitute.com,Serum Institute
+IN,science_research,biologicale.com,Biological E
+IN,science_research,panaceabiotec.com,Panacea Biotec
+IN,science_research,indoco.com,Indoco Remedies
+IN,science_research,eris.co.in,Eris Lifesciences
+IN,science_research,suven.com,Suven
+IN,science_research,saigeneraldrug.com,Sai
+IN,science_research,sailife.com,Sai Life Sciences
+IN,science_research,aragen.com,Aragen
+IN,science_research,jubilantpharmova.com,Jubilant Pharmova
+IN,science_research,piramal.com,Piramal
+IN,science_research,piramalpharmasolutions.com,Piramal Pharma Solutions
+IN,science_research,neulandlabs.com,Neuland Labs
+IN,science_research,glandpharma.com,Gland Pharma
+IN,science_research,caplinpoint.net,Caplin Point
+IN,science_research,fdcindia.com,FDC
+IN,science_research,akumsdrugs.com,Akums
+IN,science_research,veedacr.com,Veeda
+IN,science_research,lambda-cro.com,Lambda Therapeutic Research
+IN,science_research,anthembio.com,Anthem Biosciences
+IN,science_research,advancedenzymes.com,Advanced Enzyme
+IN,science_research,marksanspharma.com,Marksans Pharma
+IN,science_research,concordbiotech.com,Concord Biotech
+IN,science_research,centaurpharma.com,Centaur
+IN,science_research,usvindia.com,USV
+IN,science_research,microlabsltd.com,Micro Labs
+IN,science_research,troikaa.com,Troikaa
+IN,science_research,cadilapharma.com,Cadila Pharmaceuticals
+IN,science_research,medreich.com,Medreich
+IN,finance,hdfcbank.com,HDFC Bank
+IN,finance,icicibank.com,ICICI Bank
+IN,finance,axisbank.com,Axis Bank
+IN,finance,kotak.com,Kotak
+IN,finance,yesbank.in,Yes Bank
+IN,finance,indusind.com,IndusInd Bank
+IN,finance,idfcfirstbank.com,IDFC First Bank
+IN,finance,rblbank.com,RBL Bank
+IN,finance,federalbank.co.in,Federal Bank
+IN,finance,southindianbank.com,South Indian Bank
+IN,finance,karurvysya.co.in,KVB
+IN,finance,kvb.co.in,Karur Vysya Bank
+IN,finance,cityunionbank.com,City Union Bank
+IN,finance,karnatakabank.com,Karnataka Bank
+IN,finance,dcbbank.com,DCB Bank
+IN,finance,bandhanbank.com,Bandhan Bank
+IN,finance,csb.co.in,CSB Bank
+IN,finance,aubank.in,AU Small Finance Bank
+IN,finance,equitasbank.com,Equitas
+IN,finance,ujjivansfb.in,Ujjivan
+IN,finance,janabank.com,Jana Small Finance Bank
+IN,finance,suryodaybank.com,Suryoday
+IN,finance,esafbank.com,ESAF
+IN,finance,utkarsh.bank,Utkarsh
+IN,finance,bajajfinserv.in,Bajaj Finserv
+IN,finance,mahindrafinance.com,Mahindra Finance
+IN,finance,muthootfinance.com,Muthoot Finance
+IN,finance,muthoot.com,Muthoot
+IN,finance,manappuram.com,Manappuram
+IN,finance,shriramfinance.in,Shriram Finance
+IN,finance,cholamandalam.com,Cholamandalam
+IN,finance,sundaramfinance.in,Sundaram Finance
+IN,finance,ltfs.com,LTFS
+IN,finance,ltfinance.com,L&T Finance
+IN,finance,poonawallafincorp.com,Poonawalla Fincorp
+IN,finance,iifl.com,IIFL
+IN,finance,motilaloswal.com,Motilal Oswal
+IN,finance,angelone.in,Angel One
+IN,finance,zerodha.com,Zerodha
+IN,finance,groww.in,Groww
+IN,finance,upstox.com,Upstox
+IN,finance,geojit.com,Geojit
+IN,finance,nuvamawealth.com,Nuvama
+IN,finance,sharekhan.com,Sharekhan
+IN,finance,5paisa.com,5paisa
+IN,finance,hdfclife.com,HDFC Life
+IN,finance,iciciprulife.com,ICICI Prudential Life
+IN,finance,sbilife.co.in,SBI Life
+IN,finance,maxlifeinsurance.com,Max Life
+IN,finance,tataaia.com,Tata AIA
+IN,finance,pnbmetlife.com,PNB MetLife
+IN,finance,starhealth.in,Star Health
+IN,finance,nivabupa.com,Niva Bupa
+IN,finance,careinsurance.com,Care Health Insurance
+IN,finance,icicilombard.com,ICICI Lombard
+IN,finance,bajajallianz.com,Bajaj Allianz
+IN,finance,hdfcergo.com,HDFC ERGO
+IN,finance,tataaig.com,Tata AIG
+IN,finance,godigit.com,Digit
+IN,finance,acko.com,Acko
+IN,finance,policybazaar.com,Policybazaar
+IN,finance,bankbazaar.com,BankBazaar
+IN,finance,aavas.in,Aavas
+IN,finance,homefirstindia.com,Home First Finance
+IN,finance,aptusindia.com,Aptus
+IN,finance,repcohome.com,Repco Home Finance
+IN,finance,canfinhomes.com,Can Fin Homes
+IN,finance,pnbhousing.com,PNB Housing
+IN,finance,fivestargroup.in,Five Star
+IN,finance,creditaccessgrameen.in,CreditAccess Grameen
+IN,finance,spandanasphoorty.com,Spandana Sphoorty
+IN,finance,fusionmicrofinance.com,Fusion Microfinance
+IN,finance,satincreditcare.com,Satin Creditcare
+IN,finance,crisil.com,CRISIL
+IN,finance,icra.in,ICRA
+IN,finance,careratings.com,CARE Ratings
+IN,finance,camsonline.com,CAMS
+IN,finance,kfintech.com,KFintech
+IN,finance,nseindia.com,NSE
+IN,finance,bseindia.com,BSE
+IN,finance,cdslindia.com,CDSL
+IN,finance,mcxindia.com,MCX
+IN,finance,lendingkart.com,Lendingkart
+IN,finance,capitalfloat.com,Capital Float
+IN,finance,kreditbee.in,KreditBee
+IN,finance,moneyview.in,Moneyview
+IN,finance,navi.com,Navi
+IN,finance,cred.club,CRED
+IN,finance,grantthornton.in,Grant Thornton
+IN,finance,bdo.in,BDO India
+IN,finance,nangia.com,Nangia
+IN,finance,skpgroup.com,SKP
+IN,manufacturing,tatasteel.com,Tata Steel
+IN,manufacturing,tatamotors.com,Tata Motors
+IN,manufacturing,tatapower.com,Tata Power
+IN,manufacturing,tatachemicals.com,Tata Chemicals
+IN,manufacturing,mahindra.com,Mahindra
+IN,manufacturing,marutisuzuki.com,Maruti Suzuki
+IN,manufacturing,heromotocorp.com,Hero MotoCorp
+IN,manufacturing,bajajauto.com,Bajaj Auto
+IN,manufacturing,tvsmotor.com,TVS Motor
+IN,manufacturing,ashokleyland.com,Ashok Leyland
+IN,manufacturing,eichermotors.com,Eicher
+IN,manufacturing,royalenfield.com,Royal Enfield
+IN,manufacturing,escortskubota.com,Escorts Kubota
+IN,manufacturing,forcemotors.com,Force Motors
+IN,manufacturing,larsentoubro.com,Larsen & Toubro
+IN,manufacturing,jsw.in,JSW
+IN,manufacturing,jindalsteel.com,Jindal Steel
+IN,manufacturing,hindalco.com,Hindalco
+IN,manufacturing,vedantalimited.com,Vedanta
+IN,manufacturing,adani.com,Adani
+IN,manufacturing,ril.com,Reliance
+IN,manufacturing,godrej.com,Godrej
+IN,manufacturing,godrejcp.com,Godrej Consumer
+IN,manufacturing,kirloskarpumps.com,Kirloskar
+IN,manufacturing,kirloskar.com,Kirloskar
+IN,manufacturing,thermaxglobal.com,Thermax
+IN,manufacturing,bharatforge.com,Bharat Forge
+IN,manufacturing,cgglobal.com,CG Power
+IN,manufacturing,havells.com,Havells
+IN,manufacturing,polycab.com,Polycab
+IN,manufacturing,crompton.co.in,Crompton
+IN,manufacturing,voltas.com,Voltas
+IN,manufacturing,bluestarindia.com,Blue Star
+IN,manufacturing,vguard.in,V-Guard
+IN,manufacturing,syska.co.in,Syska
+IN,manufacturing,finolex.com,Finolex
+IN,manufacturing,kei-ind.com,KEI Industries
+IN,manufacturing,asianpaints.com,Asian Paints
+IN,manufacturing,bergerpaints.com,Berger Paints
+IN,manufacturing,nerolac.com,Nerolac
+IN,manufacturing,pidilite.com,Pidilite
+IN,manufacturing,ultratechcement.com,UltraTech Cement
+IN,manufacturing,ambujacement.com,Ambuja Cement
+IN,manufacturing,acclimited.com,ACC
+IN,manufacturing,shreecement.com,Shree Cement
+IN,manufacturing,dalmiacement.com,Dalmia Cement
+IN,manufacturing,ramcocements.in,Ramco Cements
+IN,manufacturing,jkcement.com,JK Cement
+IN,manufacturing,jklakshmicement.com,JK Lakshmi Cement
+IN,manufacturing,birlacorporation.com,Birla Corporation
+IN,manufacturing,nuvoco.com,Nuvoco
+IN,manufacturing,mrftyres.com,MRF
+IN,manufacturing,apollotyres.com,Apollo Tyres
+IN,manufacturing,ceat.com,CEAT
+IN,manufacturing,jktyre.com,JK Tyre
+IN,manufacturing,bkt-tires.com,BKT
+IN,manufacturing,exideindustries.com,Exide
+IN,manufacturing,amararaja.com,Amara Raja
+IN,manufacturing,sundram.com,Sundram Fasteners
+IN,manufacturing,motherson.com,Motherson
+IN,manufacturing,endurancegroup.com,Endurance
+IN,manufacturing,sparkminda.com,Spark Minda
+IN,manufacturing,unominda.com,Uno Minda
+IN,manufacturing,ranegroup.com,Rane
+IN,manufacturing,lucastvs.com,Lucas TVS
+IN,manufacturing,brakesindia.com,Brakes India
+IN,manufacturing,sansera.in,Sansera
+IN,manufacturing,craftsmanautomation.com,Craftsman Automation
+IN,manufacturing,elgi.com,ELGi
+IN,manufacturing,lmwglobal.com,LMW
+IN,manufacturing,praj.net,Praj
+IN,manufacturing,isgec.com,Isgec
+IN,manufacturing,triveniturbines.com,Triveni Turbines
+IN,manufacturing,suzlon.com,Suzlon
+IN,manufacturing,inoxwind.com,Inox Wind
+IN,manufacturing,waaree.com,Waaree
+IN,manufacturing,vikramsolar.com,Vikram Solar
+IN,manufacturing,renewpower.in,ReNew
+IN,manufacturing,greenkogroup.com,Greenko
+IN,manufacturing,aartiindustries.com,Aarti Industries
+IN,manufacturing,atul.co.in,Atul
+IN,manufacturing,deepaknitrite.com,Deepak Nitrite
+IN,manufacturing,srf.com,SRF
+IN,manufacturing,gfl.co.in,GFL
+IN,manufacturing,upl-ltd.com,UPL
+IN,manufacturing,piindustries.com,PI Industries
+IN,manufacturing,rallis.com,Rallis
+IN,manufacturing,coromandel.biz,Coromandel
+IN,manufacturing,chambalfertilisers.com,Chambal Fertilisers
+IN,manufacturing,supreme.co.in,Supreme Industries
+IN,manufacturing,astralpipes.com,Astral
+IN,manufacturing,princepipes.com,Prince Pipes
+IN,manufacturing,kajariaceramics.com,Kajaria
+IN,manufacturing,somanyceramics.com,Somany
+IN,manufacturing,cera-india.com,Cera
+IN,manufacturing,hsilgroup.com,HSIL
+IN,manufacturing,centuryply.com,CenturyPly
+IN,manufacturing,greenply.com,Greenply
+IN,manufacturing,arvind.com,Arvind
+IN,manufacturing,raymond.in,Raymond
+IN,manufacturing,welspunindia.com,Welspun
+IN,manufacturing,tridentindia.com,Trident
+IN,manufacturing,vardhman.com,Vardhman
+IN,manufacturing,kprmilllimited.com,KPR Mill
+IN,manufacturing,gokaldasexports.com,Gokaldas Exports
+IN,manufacturing,pageind.com,Page Industries
+IN,manufacturing,shahi.co.in,Shahi Exports
+IN,manufacturing,dixoninfo.com,Dixon
+IN,manufacturing,ambergroupindia.com,Amber
+IN,manufacturing,syrmasgs.com,Syrma SGS
+IN,manufacturing,kaynestechnology.co.in,Kaynes
+IN,manufacturing,bfwindia.com,BFW
+IN,manufacturing,ace-cranes.com,ACE
+IN,manufacturing,bemlindia.in,BEML
+IN,manufacturing,itcportal.com,ITC
+IN,manufacturing,britannia.co.in,Britannia
+IN,manufacturing,parleproducts.com,Parle
+IN,manufacturing,dabur.com,Dabur
+IN,manufacturing,marico.com,Marico
+IN,manufacturing,emamiltd.in,Emami
+IN,manufacturing,amul.com,Amul
+IN,manufacturing,motherdairy.com,Mother Dairy
+IN,manufacturing,hatsun.com,Hatsun
+IN,manufacturing,heritagefoods.in,Heritage Foods
+IN,manufacturing,haldirams.com,Haldiram
+IN,manufacturing,bikaji.com,Bikaji
+IN,manufacturing,mtrfoods.com,MTR Foods
+IN,manufacturing,idfreshfood.com,iD Fresh Food
+IN,manufacturing,varunbeverages.com,Varun Beverages
+IN,manufacturing,jyothylabs.com,Jyothy Labs
+IN,manufacturing,bajajelectricals.com,Bajaj Electricals
+IN,manufacturing,ttkprestige.com,TTK Prestige
+IN,manufacturing,hawkinscookers.com,Hawkins
+IN,manufacturing,symphonylimited.com,Symphony
+IN,manufacturing,ifbappliances.com,IFB
+IN,manufacturing,orientelectric.com,Orient Electric
+IN,manufacturing,titancompany.in,Titan
+IN,operations,ihcltata.com,IHCL
+IN,operations,oberoihotels.com,Oberoi Hotels
+IN,operations,theleela.com,The Leela
+IN,operations,lemontreehotels.com,Lemon Tree Hotels
+IN,operations,sarovarhotels.com,Sarovar Hotels
+IN,operations,thelalit.com,The Lalit
+IN,operations,royalorchidhotels.com,Royal Orchid
+IN,operations,fernhotels.com,The Fern
+IN,operations,pridehotel.com,Pride Hotels
+IN,operations,clubmahindra.com,Club Mahindra
+IN,operations,sterlingholidays.com,Sterling Holidays
+IN,operations,cghearth.com,CGH Earth
+IN,operations,itchotels.com,ITC Hotels
+IN,operations,concepthospitality.com,Concept Hospitality
+IN,operations,chalethotels.com,Chalet Hotels
+IN,operations,oyorooms.com,OYO
+IN,operations,treebo.com,Treebo
+IN,operations,fabhotels.com,FabHotels
+IN,operations,jubilantfoodworks.com,Jubilant FoodWorks
+IN,operations,dil-rjcorp.com,Devyani International
+IN,operations,westlife.co.in,Westlife
+IN,operations,barbequenation.com,Barbeque Nation
+IN,operations,specialityrestaurants.com,Speciality Restaurants
+IN,operations,sapphirefoods.in,Sapphire Foods
+IN,operations,chaipoint.com,Chai Point
+IN,operations,chaayos.com,Chaayos
+IN,operations,wowmomo.com,Wow Momo
+IN,operations,goindigo.in,IndiGo
+IN,operations,airindia.com,Air India
+IN,operations,spicejet.com,SpiceJet
+IN,operations,akasaair.com,Akasa Air
+IN,operations,gmrgroup.in,GMR
+IN,operations,bialairport.com,BIAL
+IN,operations,bluedart.com,Blue Dart
+IN,operations,delhivery.com,Delhivery
+IN,operations,gati.com,Gati
+IN,operations,dtdc.in,DTDC
+IN,operations,ecomexpress.in,Ecom Express
+IN,operations,xpressbees.com,XpressBees
+IN,operations,shadowfax.in,Shadowfax
+IN,operations,safexpress.com,Safexpress
+IN,operations,tciexpress.in,TCI Express
+IN,operations,tcil.com,TCI
+IN,operations,vrlgroup.in,VRL Logistics
+IN,operations,allcargologistics.com,Allcargo
+IN,operations,mahindralogistics.com,Mahindra Logistics
+IN,operations,tvsscs.com,TVS Supply Chain
+IN,operations,rivigo.com,Rivigo
+IN,operations,blackbuck.com,BlackBuck
+IN,operations,porter.in,Porter
+IN,operations,shiprocket.in,Shiprocket
+IN,operations,snowman.in,Snowman Logistics
+IN,operations,agarwalpackers.com,Agarwal Packers
+IN,operations,dmartindia.com,DMart
+IN,operations,trentlimited.com,Trent
+IN,operations,shoppersstop.com,Shoppers Stop
+IN,operations,vmart.co.in,V-Mart
+IN,operations,lifestylestores.com,Lifestyle
+IN,operations,kalyanjewellers.net,Kalyan Jewellers
+IN,operations,malabargoldanddiamonds.com,Malabar Gold
+IN,operations,joyalukkas.com,Joyalukkas
+IN,operations,sencogoldanddiamonds.com,Senco Gold
+IN,operations,croma.com,Croma
+IN,operations,reliancedigital.in,Reliance Digital
+IN,operations,vijaysales.com,Vijay Sales
+IN,operations,lenskart.com,Lenskart
+IN,operations,nykaa.com,Nykaa
+IN,operations,bigbasket.com,BigBasket
+IN,operations,zeptonow.com,Zepto
+IN,operations,swiggy.com,Swiggy
+IN,operations,zomato.com,Zomato
+IN,operations,flipkart.com,Flipkart
+IN,operations,meesho.com,Meesho
+IN,operations,myntra.com,Myntra
+IN,operations,firstcry.com,FirstCry
+IN,operations,pepperfry.com,Pepperfry
+IN,operations,urbanladder.com,Urban Ladder
+IN,operations,fabindia.com,Fabindia
+IN,operations,manyavar.com,Manyavar
+IN,operations,urbancompany.com,Urban Company
+IN,operations,sisindia.com,SIS
+IN,operations,quesscorp.com,Quess
+IN,operations,bvgindia.com,BVG India
+IN,operations,uds.in,UDS
+IN,operations,rentokil-pci.com,Rentokil PCI
+IN,operations,dlf.in,DLF
+IN,operations,lodhagroup.in,Lodha
+IN,operations,godrejproperties.com,Godrej Properties
+IN,operations,prestigeconstructions.com,Prestige
+IN,operations,brigadegroup.com,Brigade
+IN,operations,sobha.com,Sobha
+IN,operations,puravankara.com,Puravankara
+IN,operations,oberoirealty.com,Oberoi Realty
+IN,operations,hiranandani.com,Hiranandani
+IN,operations,shapoorjipallonji.com,Shapoorji Pallonji
+IN,operations,nccltd.in,NCC
+IN,operations,kecrpg.com,KEC International
+IN,operations,kalpatarupower.com,Kalpataru
+IN,operations,afcons.com,Afcons
+IN,operations,hccindia.com,HCC
+IN,operations,dilipbuildcon.com,Dilip Buildcon
+IN,operations,pncinfratech.com,PNC Infratech
+IN,operations,ashokabuildcon.com,Ashoka Buildcon
+IN,operations,acilnet.com,Ahluwalia Contracts
+IN,operations,simplexinfra.com,Simplex Infrastructures
+IN,operations,casagrand.co.in,Casagrand
+IN,operations,embassyindia.com,Embassy
+IN,operations,rmzcorp.com,RMZ
+IN,other,byjus.com,BYJUS
+IN,other,vedantu.com,Vedantu
+IN,other,unacademy.com,Unacademy
+IN,other,pw.live,Physics Wallah
+IN,other,allen.ac.in,ALLEN
+IN,other,aakash.ac.in,Aakash
+IN,other,fiitjee.com,FIITJEE
+IN,other,narayanagroup.com,Narayana
+IN,other,srichaitanya.net,Sri Chaitanya
+IN,other,resonance.ac.in,Resonance
+IN,other,upgrad.com,upGrad
+IN,other,simplilearn.com,Simplilearn
+IN,other,greatlearning.in,Great Learning
+IN,other,niit.com,NIIT
+IN,other,aptech-worldwide.com,Aptech
+IN,other,amity.edu,Amity
+IN,other,manipal.edu,Manipal
+IN,other,vit.ac.in,VIT
+IN,other,srmist.edu.in,SRM
+IN,other,lpu.in,LPU
+IN,other,cuchd.in,Chandigarh University
+IN,other,sharda.ac.in,Sharda University
+IN,other,ashoka.edu.in,Ashoka University
+IN,other,jgu.edu.in,Jindal Global University
+IN,other,bennett.edu.in,Bennett University
+IN,other,christuniversity.in,Christ University
+IN,other,nmims.edu,NMIMS
+IN,other,siu.edu.in,Symbiosis
+IN,other,mitwpu.edu.in,MIT WPU
+IN,other,kiit.ac.in,KIIT
+IN,other,thapar.edu,Thapar
+IN,other,upes.ac.in,UPES
+IN,other,galgotiasuniversity.edu.in,Galgotias University
+IN,other,gitam.edu,GITAM
+IN,other,kluniversity.in,KL University
+IN,other,amrita.edu,Amrita
+IN,other,rvce.edu.in,RV College
+IN,other,pes.edu,PES University
+IN,other,reva.edu.in,REVA University
+IN,other,jainuniversity.ac.in,Jain University
+IN,other,dpsrkp.net,DPS
+IN,other,orchidsinternationalschool.com,Orchids International School
+IN,other,podareducation.org,Podar
+IN,other,ryangroup.org,Ryan International
+IN,other,eurokidsindia.com,EuroKids
+IN,other,kidzee.com,Kidzee
+IN,other,kangarookids.in,Kangaroo Kids
+IN,other,globalindianschool.org,Global Indian
+IN,other,indusschool.com,Indus International School
+IN,other,oakridge.in,Oakridge
+IN,other,azimpremjifoundation.org,Azim Premji Foundation
+IN,other,pratham.org,Pratham
+IN,other,teachforindia.org,Teach For India
+IN,other,cry.org,CRY
+IN,other,smilefoundationindia.org,Smile Foundation
+IN,other,akshayapatra.org,Akshaya Patra
+IN,other,helpageindia.org,HelpAge India
+IN,other,goonj.org,Goonj
+IN,other,magicbus.org,Magic Bus
+IN,other,savethechildren.in,Save the Children
+IN,other,actionaidindia.org,ActionAid
+IN,other,wwfindia.org,WWF India
+IN,other,selco-india.com,SELCO
+IN,other,pradan.net,PRADAN
+IN,marketing,hindustantimes.com,Hindustan Times
+IN,marketing,thehindu.com,The Hindu
+IN,marketing,indianexpress.com,Indian Express
+IN,marketing,timesinternet.in,Times Internet
+IN,marketing,ndtv.com,NDTV
+IN,marketing,zee.com,Zee
+IN,marketing,network18online.com,Network18
+IN,marketing,indiatoday.in,India Today
+IN,marketing,jagran.com,Jagran
+IN,marketing,jplcorp.in,Jagran
+IN,marketing,bhaskar.com,Bhaskar
+IN,marketing,amarujala.com,Amar Ujala
+IN,marketing,abplive.com,ABP
+IN,marketing,manoramaonline.com,Manorama
+IN,marketing,mathrubhumi.com,Mathrubhumi
+IN,marketing,eenadu.net,Eenadu
+IN,marketing,sunnetwork.in,Sun TV
+IN,marketing,balajitelefilms.com,Balaji Telefilms
+IN,marketing,pvrcinemas.com,PVR
+IN,marketing,inoxmovies.com,INOX
+IN,marketing,madisonindia.com,Madison
+IN,marketing,adfactorspr.com,Adfactors PR
+IN,marketing,schbang.com,Schbang
+IN,marketing,kinnect.com,Kinnect
+IN,marketing,socialsamosa.com,Social Samosa
+IN,marketing,theminimalist.in,The Minimalist
+IN,marketing,gozoop.com,Gozoop
+IN,marketing,inmobi.com,InMobi
+IN,marketing,affle.com,Affle
+IN,marketing,wizcraftworld.com,Wizcraft
+IN,marketing,perceptindia.in,Percept
+IN,marketing,laqshya.in,Laqshya
+IN,customer_support,firstsource.com,Firstsource
+IN,customer_support,hgs.cx,HGS
+IN,customer_support,startek.com,Startek
+IN,customer_support,igtsolutions.com,IGT Solutions
+IN,customer_support,teamcomputers.com,Team Computers
+IN,customer_support,wns.com,WNS
+IN,customer_support,exlservice.com,EXL
+IN,customer_support,iopex.com,iOPEX
+IN,customer_support,altruistindia.com,Altruist
+IN,customer_support,conneqtcorp.com,Conneqt
+IN,customer_support,epicenter.co.in,Epicenter
+IN,customer_support,ienergizer.com,iEnergizer
+IN,customer_support,cogenteservices.com,Cogent
+IN,customer_support,kochartech.com,KocharTech
+IN,customer_support,fusionbposervices.com,Fusion
+IN,customer_support,omegahms.com,Omega Healthcare
+IN,customer_support,accesshealthcare.com,Access Healthcare
+IN,customer_support,gebbs.com,GeBBS
+IN,customer_support,agshealth.com,AGS Health
+IN,customer_support,veetechnologies.com,Vee Technologies
+IN,customer_support,hindujatech.com,Hinduja Tech
+IN,customer_support,allsectech.com,Allsec
+IN,customer_support,datamatics.com,Datamatics
+IN,hr,teamlease.com,TeamLease
+IN,hr,adecco.co.in,Adecco
+IN,hr,randstad.in,Randstad
+IN,hr,manpowergroup.co.in,ManpowerGroup
+IN,hr,cielhr.com,CIEL HR
+IN,hr,geniusconsultant.com,Genius Consultants
+IN,hr,abcconsultants.in,ABC Consultants
+IN,hr,michaelpage.co.in,Michael Page
+IN,hr,kellyservices.co.in,Kelly
+IN,hr,collabera.com,Collabera
+IN,hr,peoplestrong.com,PeopleStrong
+IN,hr,careernet.in,Careernet
+IN,hr,xpheno.com,Xpheno
+IN,hr,ikyaglobal.com,Ikya
+IN,hr,innovsource.com,Innovsource
+IN,hr,firstmeridian.com,FirstMeridian
+IN,hr,globalhunt.in,GlobalHunt
+IN,hr,gigroup.in,Gi Group
+IN,hr,alp.consulting,ALP Consulting
+IN,hr,v5global.com,V5 Global
+IN,hr,betterplace.co.in,BetterPlace
+IN,hr,workindia.in,WorkIndia
+IN,hr,sutrahr.com,SutraHR
+IN,hr,crescendogroup.in,Crescendo
+IN,hr,hirepro.in,HirePro
+IN,hr,antal.com,Antal
+IN,legal,cyrilshroff.com,Cyril Amarchand Mangaldas
+IN,legal,amsshardul.com,Shardul Amarchand Mangaldas
+IN,legal,khaitanco.com,Khaitan
+IN,legal,azbpartners.com,AZB
+IN,legal,trilegal.com,Trilegal
+IN,legal,jsalaw.com,JSA
+IN,legal,luthra.com,Luthra
+IN,legal,lakshmisri.com,Lakshmikumaran
+IN,legal,nishithdesai.com,Nishith Desai
+IN,legal,induslaw.com,IndusLaw
+IN,legal,desaidiwanji.com,Desai Diwanji
+IN,legal,argus-p.com,Argus Partners
+IN,legal,snrlaw.in,S&R Associates
+IN,legal,foxmandal.in,Fox Mandal
+IN,legal,kochhar.com,Kochhar
+IN,legal,remfry.com,Remfry
+IN,legal,anandandanand.com,Anand and Anand
+IN,legal,rkdewan.com,RK Dewan
+IN,legal,kanandkrishme.com,K&K
+IN,legal,lexorbis.com,LexOrbis
+IN,legal,vakilsearch.com,Vakilsearch
+IN,design,hcp.co.in,HCP
+IN,design,morphogenesis.org,Morphogenesis
+IN,design,ccba.in,CCBA
+IN,design,edifice.co.in,Edifice
+IN,design,rspindia.net,RSP
+IN,design,designcafe.com,Design Cafe
+IN,design,livspace.com,Livspace
+IN,design,homelane.com,HomeLane
+IN,design,spacematrix.com,Space Matrix
+IN,design,bonitodesigns.com,Bonito Designs
+IN,design,lollypop.design,Lollypop
+IN,design,elephantdesign.com,Elephant
+IN,design,ticketdesign.com,Ticket Design
+IN,design,tataelxsi.com,Tata Elxsi
+IN,design,arcop.co.in,ARCOP
+IN,software,tcs.com,TCS
+IN,software,infosys.com,Infosys
+IN,software,wipro.com,Wipro
+IN,software,hcltech.com,HCLTech
+IN,software,techmahindra.com,Tech Mahindra
+IN,software,ltimindtree.com,LTIMindtree
+IN,software,mphasis.com,Mphasis
+IN,software,coforge.com,Coforge
+IN,software,persistent.com,Persistent
+IN,software,hexaware.com,Hexaware
+IN,software,birlasoft.com,Birlasoft
+IN,software,zensar.com,Zensar
+IN,software,cyient.com,Cyient
+IN,software,kpit.com,KPIT
+IN,software,sonata-software.com,Sonata
+IN,software,happiestminds.com,Happiest Minds
+IN,software,mastek.com,Mastek
+IN,software,newgensoft.com,Newgen
+IN,software,nucleussoftware.com,Nucleus Software
+IN,software,ramco.com,Ramco
+IN,software,intellectdesign.com,Intellect Design
+IN,software,tallysolutions.com,Tally
+IN,software,zoho.com,Zoho
+IN,software,freshworks.com,Freshworks
+IN,software,quickheal.co.in,Quick Heal
+IN,software,subex.com,Subex
+IN,software,tanla.com,Tanla
+IN,software,routemobile.com,Route Mobile
+IN,software,cigniti.com,Cigniti
+IN,software,aspiresys.com,Aspire Systems
+IN,software,indiumsoftware.com,Indium
+IN,software,saksoft.com,Saksoft
+IN,software,ksolves.com,Ksolves
+IN,software,tothenew.com,TO THE NEW
+IN,software,nagarro.com,Nagarro
+IN,software,hashedin.com,HashedIn
+IN,software,nousinfosystems.com,Nous
+IN,software,itcinfotech.com,ITC Infotech
+IN,software,sasken.com,Sasken
+IN,software,tessolve.com,Tessolve
+IN,software,moschip.com,MosChip
+IN,software,einfochips.com,eInfochips
+IN,software,softwebsolutions.com,Softweb Solutions
+IN,software,openxcell.com,Openxcell
+IN,software,simform.com,Simform
+IN,software,tatvasoft.com,TatvaSoft
+IN,software,azilen.com,Azilen
+IN,software,radixweb.com,Radixweb
+IN,software,bacancytechnology.com,Bacancy
+IN,software,synoverge.com,Synoverge
+IN,software,botreetechnologies.com,BoTree
+IN,software,cygnet-infotech.com,Cygnet
+IN,software,spec-india.com,SPEC INDIA
+IN,software,elsner.com,Elsner
+IN,software,brainvire.com,Brainvire
+IN,software,mindinventory.com,MindInventory
+IN,software,webkul.com,Webkul
+IN,software,netsolutions.com,Net Solutions
+IN,software,seasiainfotech.com,Seasia
+IN,software,chetu.com,Chetu
+IN,software,damcogroup.com,Damco
+IN,software,irissoftware.com,Iris Software
+IN,software,rsystems.com,R Systems
+IN,software,kellton.com,Kellton
+IN,software,ctepl.com,Cambridge Technology
+IN,software,prolifics.com,Prolifics
+IN,software,innominds.com,Innominds
+IN,software,valuelabs.com,ValueLabs
+IN,software,osmosys.co,Osmosys
+IN,software,experionglobal.com,Experion
+IN,software,ust.com,UST
+IN,software,ibsplc.com,IBS Software
+IN,software,suntecgroup.com,SunTec
+IN,software,qburst.com,QBurst
+IN,software,speridian.com,Speridian
+IN,software,fingent.com,Fingent
+IN,software,techversantinfotech.com,Techversant
+IN,software,cabotsolutions.com,Cabot
+IN,software,aabasoft.com,Aabasoft
+IN,software,perfios.com,Perfios
+IN,software,signzy.com,Signzy
+IN,software,leadsquared.com,LeadSquared
+IN,software,darwinbox.com,Darwinbox
+IN,software,webengage.com,WebEngage
+IN,software,moengage.com,MoEngage
+IN,software,clevertap.com,CleverTap
+IN,software,exotel.com,Exotel
+IN,software,ozonetel.com,Ozonetel
+IN,software,knowlarity.com,Knowlarity
+EU,healthcare,charite.de,Charité
+EU,healthcare,helios-gesundheit.de,Helios
+EU,healthcare,asklepios.com,Asklepios
+EU,healthcare,sana.de,Sana
+EU,healthcare,vivantes.de,Vivantes
+EU,healthcare,uk-koeln.de,Uniklinik Köln
+EU,healthcare,ukaachen.de,Uniklinik RWTH Aachen
+EU,healthcare,ukbonn.de,UKB Bonn
+EU,healthcare,uke.de,UKE
+EU,healthcare,ameos.eu,AMEOS
+EU,healthcare,schoen-klinik.de,Schön Klinik
+EU,healthcare,median-kliniken.de,MEDIAN
+EU,healthcare,korian.de,Korian
+EU,healthcare,alloheim.de,Alloheim
+EU,healthcare,caritas.de,Caritas
+EU,healthcare,drk.de,DRK
+EU,healthcare,malteser.de,Malteser
+EU,healthcare,johanniter.de,Johanniter
+EU,healthcare,diakonie.de,Diakonie
+EU,healthcare,ramsaysante.fr,Ramsay Santé
+EU,healthcare,elsan.care,ELSAN
+EU,healthcare,clariane.com,Clariane
+EU,healthcare,emeis.com,emeis
+EU,healthcare,spirehealthcare.com,Spire Healthcare
+EU,healthcare,nuffieldhealth.com,Nuffield Health
+EU,healthcare,circlehealthgroup.co.uk,Circle Health Group
+EU,healthcare,bupa.co.uk,Bupa
+EU,healthcare,hc-one.co.uk,HC-One
+EU,healthcare,barchester.com,Barchester
+EU,healthcare,careuk.com,Care UK
+EU,healthcare,mariecurie.org.uk,Marie Curie
+EU,healthcare,blackrockhealth.com,Blackrock Health
+EU,healthcare,materprivate.ie,Mater Private
+EU,healthcare,bonsecours.ie,Bon Secours
+EU,healthcare,beaconhospital.ie,Beacon Hospital
+EU,healthcare,hirslanden.ch,Hirslanden
+EU,healthcare,insel.ch,Insel
+EU,healthcare,quironsalud.com,Quirónsalud
+EU,healthcare,hmhospitales.com,HM Hospitales
+EU,healthcare,vithas.es,Vithas
+EU,healthcare,grupposandonato.it,Gruppo San Donato
+EU,healthcare,humanitas.it,Humanitas
+EU,healthcare,luxmed.pl,LUX MED
+EU,healthcare,medicover.pl,Medicover
+EU,healthcare,enelmed.pl,enel-med
+EU,healthcare,attendo.com,Attendo
+EU,healthcare,humana.se,Humana
+EU,healthcare,capio.se,Capio
+EU,healthcare,aleris.se,Aleris
+EU,healthcare,terveystalo.com,Terveystalo
+EU,healthcare,mehilainen.fi,Mehiläinen
+EU,healthcare,parnassia.nl,Parnassia
+EU,healthcare,buurtzorg.com,Buurtzorg
+EU,healthcare,amsterdamumc.nl,Amsterdam UMC
+EU,healthcare,azdelta.be,AZ Delta
+EU,healthcare,uzleuven.be,UZ Leuven
+EU,healthcare,reginamaria.ro,Regina Maria
+EU,healthcare,medlife.ro,MedLife
+EU,healthcare,cuf.pt,CUF
+EU,healthcare,luzsaude.pt,Luz Saúde
+EU,manufacturing,trumpf.com,TRUMPF
+EU,manufacturing,festo.com,Festo
+EU,manufacturing,kuka.com,KUKA
+EU,manufacturing,viessmann.de,Viessmann
+EU,manufacturing,vaillant.com,Vaillant
+EU,manufacturing,liebherr.com,Liebherr
+EU,manufacturing,wuerth.com,Würth
+EU,manufacturing,stihl.de,STIHL
+EU,manufacturing,claas.com,CLAAS
+EU,manufacturing,krones.com,Krones
+EU,manufacturing,duerr.com,Dürr
+EU,manufacturing,gea.com,GEA
+EU,manufacturing,phoenixcontact.com,Phoenix Contact
+EU,manufacturing,wago.com,WAGO
+EU,manufacturing,weidmueller.com,Weidmüller
+EU,manufacturing,harting.com,HARTING
+EU,manufacturing,pilz.com,Pilz
+EU,manufacturing,sick.com,SICK
+EU,manufacturing,ifm.com,ifm
+EU,manufacturing,endress.com,Endress+Hauser
+EU,manufacturing,buhlergroup.com,Bühler
+EU,manufacturing,voith.com,Voith
+EU,manufacturing,heraeus.com,Heraeus
+EU,manufacturing,schott.com,SCHOTT
+EU,manufacturing,wacker.com,Wacker
+EU,manufacturing,lanxess.com,LANXESS
+EU,manufacturing,evonik.com,Evonik
+EU,manufacturing,brose.com,Brose
+EU,manufacturing,hella.com,HELLA
+EU,manufacturing,mahle.com,MAHLE
+EU,manufacturing,webasto.com,Webasto
+EU,manufacturing,eberspaecher.com,Eberspächer
+EU,manufacturing,knorr-bremse.com,Knorr-Bremse
+EU,manufacturing,miele.de,Miele
+EU,manufacturing,kaercher.com,Kärcher
+EU,manufacturing,hansgrohe.com,hansgrohe
+EU,manufacturing,grohe.com,GROHE
+EU,manufacturing,hettich.com,Hettich
+EU,manufacturing,haefele.de,Häfele
+EU,manufacturing,voestalpine.com,voestalpine
+EU,manufacturing,andritz.com,ANDRITZ
+EU,manufacturing,palfinger.com,PALFINGER
+EU,manufacturing,engelglobal.com,ENGEL
+EU,manufacturing,blum.com,Blum
+EU,manufacturing,doppelmayr.com,Doppelmayr
+EU,manufacturing,stoelzle.com,Stoelzle
+EU,manufacturing,georgfischer.com,Georg Fischer
+EU,manufacturing,stadlerrail.com,Stadler
+EU,manufacturing,rieter.com,Rieter
+EU,manufacturing,geberit.com,Geberit
+EU,manufacturing,danfoss.com,Danfoss
+EU,manufacturing,grundfos.com,Grundfos
+EU,manufacturing,vestas.com,Vestas
+EU,manufacturing,alfalaval.com,Alfa Laval
+EU,manufacturing,skf.com,SKF
+EU,manufacturing,hiab.com,Hiab
+EU,manufacturing,wartsila.com,Wärtsilä
+EU,manufacturing,konecranes.com,Konecranes
+EU,manufacturing,valmet.com,Valmet
+EU,manufacturing,vdlgroep.com,VDL Groep
+EU,manufacturing,stork.com,Stork
+EU,manufacturing,bekaert.com,Bekaert
+EU,manufacturing,atlascopco.com,Atlas Copco
+EU,manufacturing,prysmian.com,Prysmian
+EU,manufacturing,ferrero.com,Ferrero
+EU,manufacturing,barilla.com,Barilla
+EU,manufacturing,danone.com,Danone
+EU,manufacturing,lactalis.com,Lactalis
+EU,manufacturing,bonduelle.com,Bonduelle
+EU,manufacturing,legrand.com,Legrand
+EU,manufacturing,somfy.com,Somfy
+EU,manufacturing,manitou-group.com,Manitou
+EU,manufacturing,roca.com,Roca
+EU,manufacturing,gestamp.com,Gestamp
+EU,manufacturing,cieautomotive.com,CIE Automotive
+EU,manufacturing,jcb.com,JCB
+EU,manufacturing,renishaw.com,Renishaw
+EU,manufacturing,spiraxgroup.com,Spirax
+EU,manufacturing,kerry.com,Kerry
+EU,manufacturing,kingspan.com,Kingspan
+EU,manufacturing,glanbia.com,Glanbia
+EU,manufacturing,kghm.com,KGHM
+EU,manufacturing,ciechgroup.com,Ciech
+EU,manufacturing,maspex.com,Maspex
+EU,manufacturing,skoda-auto.cz,Škoda Auto
+EU,finance,n26.com,N26
+EU,finance,commerzbank.de,Commerzbank
+EU,finance,dkb.de,DKB
+EU,finance,ing.de,ING
+EU,finance,berenberg.de,Berenberg
+EU,finance,hauck-aufhaeuser.com,Hauck Aufhäuser
+EU,finance,allianz.de,Allianz
+EU,finance,ergo.com,ERGO
+EU,finance,huk.de,HUK-COBURG
+EU,finance,signal-iduna.de,SIGNAL IDUNA
+EU,finance,debeka.de,Debeka
+EU,finance,gothaer.de,Gothaer
+EU,finance,zurich.ch,Zurich
+EU,finance,baloise.com,Baloise
+EU,finance,helvetia.com,Helvetia
+EU,finance,mobiliar.ch,Mobiliar
+EU,finance,raiffeisen.ch,Raiffeisen
+EU,finance,zkb.ch,ZKB
+EU,finance,abnamro.com,ABN AMRO
+EU,finance,triodos.com,Triodos
+EU,finance,asr.nl,a.s.r.
+EU,finance,nn-group.com,NN Group
+EU,finance,kbc.com,KBC
+EU,finance,belfius.be,Belfius
+EU,finance,ageas.com,Ageas
+EU,finance,bnpparibas.com,BNP Paribas
+EU,finance,groupama.com,Groupama
+EU,finance,maif.fr,MAIF
+EU,finance,macif.fr,Macif
+EU,finance,bankinter.com,Bankinter
+EU,finance,caixabank.com,CaixaBank
+EU,finance,bancobpm.it,Banco BPM
+EU,finance,unipol.it,Unipol
+EU,finance,generali.com,Generali
+EU,finance,aib.ie,AIB
+EU,finance,permanenttsb.ie,permanent tsb
+EU,finance,fbd.ie,FBD
+EU,finance,aviva.com,Aviva
+EU,finance,lv.com,LV
+EU,finance,admiral.com,Admiral
+EU,finance,directlinegroup.co.uk,Direct Line
+EU,finance,nationwide.co.uk,Nationwide
+EU,finance,skipton.co.uk,Skipton
+EU,finance,mbank.pl,mBank
+EU,finance,pzu.pl,PZU
+EU,finance,nordea.com,Nordea
+EU,finance,handelsbanken.com,Handelsbanken
+EU,finance,dnb.no,DNB
+EU,finance,storebrand.no,Storebrand
+EU,finance,tryg.com,Tryg
+EU,finance,op.fi,OP
+EU,finance,rsm.global,RSM
+EU,finance,mazars.com,Mazars
+EU,finance,roedl.com,Rödl
+EU,finance,ebnerstolz.de,Ebner Stolz
+EU,operations,dbschenker.com,DB Schenker
+EU,operations,dachser.com,DACHSER
+EU,operations,hellmann.com,Hellmann
+EU,operations,rhenus.group,Rhenus
+EU,operations,fiege.com,FIEGE
+EU,operations,hermesworld.com,Hermes
+EU,operations,dpd.com,DPD
+EU,operations,gls-group.com,GLS
+EU,operations,kuehne-nagel.com,Kuehne+Nagel
+EU,operations,gebrueder-weiss.com,Gebrüder Weiss
+EU,operations,dsv.com,DSV
+EU,operations,postnl.nl,PostNL
+EU,operations,geodis.com,GEODIS
+EU,operations,id-logistics.com,ID Logistics
+EU,operations,wincanton.co.uk,Wincanton
+EU,operations,culina.co.uk,Culina
+EU,operations,rewe-group.com,REWE
+EU,operations,edeka.de,EDEKA
+EU,operations,dm.de,dm
+EU,operations,rossmann.de,Rossmann
+EU,operations,otto.de,OTTO
+EU,operations,zalando.com,Zalando
+EU,operations,spar.at,SPAR
+EU,operations,coop.ch,Coop
+EU,operations,migros.ch,Migros
+EU,operations,ah.nl,Albert Heijn
+EU,operations,jumbo.com,Jumbo
+EU,operations,colruytgroup.com,Colruyt
+EU,operations,mercadona.es,Mercadona
+EU,operations,musgravegroup.com,Musgrave
+EU,operations,dunnesstores.com,Dunnes
+EU,operations,waitrose.com,Waitrose
+EU,operations,greggs.co.uk,Greggs
+EU,operations,whitbread.co.uk,Whitbread
+EU,operations,premierinn.com,Premier Inn
+EU,operations,dalatahotelgroup.com,Dalata
+EU,operations,motel-one.com,Motel One
+EU,operations,maritim.de,Maritim
+EU,operations,steigenberger.com,Steigenberger
+EU,operations,kempinski.com,Kempinski
+EU,operations,scandichotels.com,Scandic
+EU,operations,strawberry.no,Strawberry
+EU,operations,nh-hotels.com,NH
+EU,operations,melia.com,Meliá
+EU,operations,barcelo.com,Barceló
+EU,operations,sbb.ch,SBB
+EU,operations,wienerlinien.at,Wiener Linien
+EU,operations,strabag.com,STRABAG
+EU,operations,porr-group.com,PORR
+EU,operations,hochtief.com,HOCHTIEF
+EU,operations,goldbeck.de,GOLDBECK
+EU,operations,zueblin.de,Züblin
+EU,operations,skanska.com,Skanska
+EU,operations,ncc.com,NCC
+EU,operations,peab.com,Peab
+EU,operations,bam.com,BAM
+EU,operations,heijmans.nl,Heijmans
+EU,operations,balfourbeatty.com,Balfour Beatty
+EU,operations,kier.co.uk,Kier
+EU,operations,willmottdixon.co.uk,Willmott Dixon
+EU,operations,budimex.pl,Budimex
+EU,other,savethechildren.org.uk,Save the Children
+EU,other,oxfam.org.uk,Oxfam
+EU,other,shelter.org.uk,Shelter
+EU,other,barnardos.org.uk,Barnardos
+EU,other,wwf.de,WWF
+EU,other,nabu.de,NABU
+EU,other,greenpeace.de,Greenpeace
+EU,other,aerzte-ohne-grenzen.de,Ärzte ohne Grenzen
+EU,other,concern.net,Concern
+EU,other,trocaire.org,Trócaire
+EU,other,goal.ie,GOAL
+EU,other,nordangliaeducation.com,Nord Anglia
+EU,other,berlitz.com,Berlitz
+EU,other,srh.de,SRH
+EU,other,iu.de,IU
+EU,other,fom.de,FOM
+EU,other,ie.edu,IE University
+EU,other,esade.edu,ESADE
+EU,other,fraunhofer.de,Fraunhofer
+EU,other,mpg.de,Max-Planck
+EU,other,dlr.de,DLR
+EU,other,helmholtz.de,Helmholtz
+EU,other,tno.nl,TNO
+EU,other,imec-int.com,imec
+EU,other,vito.be,VITO
+EU,other,sintef.no,SINTEF
+EU,other,vtt.fi,VTT
+EU,software,sap.com,SAP
+EU,software,softwareag.com,Software AG
+EU,software,adesso.de,adesso
+EU,software,msg.group,msg
+EU,software,materna.de,Materna
+EU,software,bechtle.com,Bechtle
+EU,software,computacenter.com,Computacenter
+EU,software,cancom.de,CANCOM
+EU,software,datev.de,DATEV
+EU,software,zuehlke.com,Zühlke
+EU,software,netcetera.com,Netcetera
+EU,software,codecentric.de,codecentric
+EU,software,exxeta.com,Exxeta
+EU,software,reply.com,Reply
+EU,software,eng.it,Engineering
+EU,software,soprasteria.com,Sopra Steria
+EU,software,sii-group.com,Sii
+EU,software,alten.com,ALTEN
+EU,software,devoteam.com,Devoteam
+EU,software,visma.com,Visma
+EU,software,tietoevry.com,Tietoevry
+EU,software,netcompany.com,Netcompany
+EU,software,futurice.com,Futurice
+EU,software,reaktor.com,Reaktor
+EU,software,gofore.com,Gofore
+EU,software,ordina.com,Ordina
+EU,software,xebia.com,Xebia
+EU,software,kainos.com,Kainos
+EU,software,version1.com,Version 1
+EU,software,netguru.com,Netguru
+EU,software,stxnext.com,STX Next
+EU,software,10clouds.com,10Clouds
+EU,software,future-processing.com,Future Processing
+EU,software,euvic.com,Euvic
+EU,software,asseco.com,Asseco
+EU,software,comarch.com,Comarch
+EU,software,endava.com,Endava
+EU,software,bitdefender.com,Bitdefender
+EU,software,arnia.ro,Arnia
+EU,software,infobip.com,Infobip
+EU,software,span.eu,Span
+EU,software,scalefocus.com,Scalefocus
+EU,software,avast.com,Avast
+EU,software,netcompany-intrasoft.com,Intrasoft
+EU,software,blip.pt,Blip
+EU,software,outsystems.com,OutSystems
+EU,software,criticalsoftware.com,Critical Software
+EU,legal,noerr.com,Noerr
+EU,legal,hengeler.com,Hengeler Mueller
+EU,legal,gleisslutz.com,Gleiss Lutz
+EU,legal,cms.law,CMS
+EU,legal,taylorwessing.com,Taylor Wessing
+EU,legal,heuking.de,Heuking
+EU,legal,luther-lawfirm.com,Luther
+EU,legal,loyensloeff.com,Loyens
+EU,legal,nautadutilh.com,NautaDutilh
+EU,legal,stibbe.com,Stibbe
+EU,legal,arthurcox.com,Arthur Cox
+EU,legal,mccannfitzgerald.com,McCann FitzGerald
+EU,legal,matheson.com,Matheson
+EU,legal,algoodbody.com,A&L Goodbody
+EU,legal,garrigues.com,Garrigues
+EU,legal,cuatrecasas.com,Cuatrecasas
+EU,legal,uria.com,Uría
+EU,legal,schoenherr.eu,Schoenherr
+EU,legal,wolftheiss.com,Wolf Theiss
+EU,legal,kinstellar.com,Kinstellar
+EU,legal,fidal.com,Fidal
+EU,marketing,axelspringer.com,Axel Springer
+EU,marketing,burda.com,Burda
+EU,marketing,stroeer.de,Ströer
+EU,marketing,prosiebensat1.com,ProSiebenSat.1
+EU,marketing,rtl.com,RTL
+EU,marketing,jungvonmatt.com,Jung von Matt
+EU,marketing,serviceplan.com,Serviceplan
+EU,marketing,s-f.com,Scholz & Friends
+EU,marketing,thjnk.de,thjnk
+EU,marketing,rte.ie,RTÉ
+EU,marketing,schibsted.com,Schibsted
+EU,marketing,dpgmediagroup.com,DPG Media
+EU,marketing,mediahuis.com,Mediahuis
+EU,marketing,ringier.com,Ringier
+EU,marketing,havas.com,Havas
+EU,marketing,publicisgroupe.com,Publicis
+EU,marketing,wearesocial.com,We Are Social
+EU,marketing,monks.com,Monks
+EU,hr,hays.de,Hays
+EU,hr,randstad.de,Randstad
+EU,hr,adecco.com,Adecco
+EU,hr,persona.de,persona service
+EU,hr,piening-personal.de,Piening
+EU,hr,tempton.de,Tempton
+EU,hr,ferchau.com,FERCHAU
+EU,hr,brunel.net,Brunel
+EU,hr,cpl.com,Cpl
+EU,hr,morganmckinley.com,Morgan McKinley
+EU,hr,reed.co.uk,Reed
+EU,hr,robertwalters.com,Robert Walters
+EU,hr,unique.nl,Unique
+EU,hr,tempo-team.nl,Tempo-Team
+EU,hr,synergie.fr,Synergie
+EU,hr,gigroup.com,Gi Group
+EU,hr,trenkwalder.com,Trenkwalder
