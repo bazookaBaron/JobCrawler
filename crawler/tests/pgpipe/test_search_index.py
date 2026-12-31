@@ -201,7 +201,8 @@ def test_file_follows_the_contract(tmp_path):
     assert counts[0, "field", no["field"]["healthcare"]] == 2
     names = _rows(work, "SELECT kind, slug, main, n FROM suggest WHERE norm LIKE 'nurse%'")
     assert ("role", "registered-nurse", 0, 1) in names
-    assert _rows(work, "SELECT count(*) FROM suggest WHERE kind='city' AND norm='germany'") == [(0,)]
+    sql = "SELECT count(*) FROM suggest WHERE kind='city' AND norm='germany'"
+    assert _rows(work, sql) == [(0,)]
 
 
 def test_every_list_page_uses_an_index(tmp_path):
