@@ -152,10 +152,12 @@ def load_rows(paths) -> list[tuple]:
     return out
 
 
-_WANTED = """select h.company_slug, h.role_family, h.country from crawler.company_hiring h
-    where h.country = any($1) and h.role_family <> all($2) and not exists (
-      select 1 from crawler.company_pay p where p.company_slug=h.company_slug
-        and p.role_family=h.role_family and p.country=h.country)"""
+# "No pay" means none the site may show (sql/company_pay_shown.sql), e.g. only one visa filing.
+_WANTED = """with shown as materialized (select company_slug, role_family, country
+      from crawler.company_pay_shown where kind <> 'estimate')
+    select h.company_slug, h.role_family, h.country from crawler.company_hiring h
+    left join shown s using (company_slug, role_family, country)
+    where h.country = any($1) and h.role_family <> all($2) and s.company_slug is null"""
 _INSERT = "insert into crawler.company_pay_estimate values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
 
 

@@ -77,6 +77,8 @@ env:
   # A row is deleted 3 days after a crawl last saw it.
   RETAIN_DAYS: "3"
   PGPIPE_CLOSE_AFTER_DAYS: "2"
+  # Save the pay stated in the adverts just read to crawler.company_pay (1 = on).
+  PGPIPE_ADVERT_PAY: ${{ vars.PGPIPE_ADVERT_PAY || '0' }}
   MAX_DB_MB: "420"
 
 jobs:

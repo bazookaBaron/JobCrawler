@@ -551,17 +551,18 @@ def _described():
     return [job]
 
 
-async def _shard(monkeypatch, tmp_path, name, switch):
+async def _shard(monkeypatch, tmp_path, name, switch, jobs=None):
     monkeypatch.setenv("MARKET_TOTALS", switch)
     writer = ji.IndexWriter(tmp_path / name)
-    out = await _crawl(monkeypatch, _described(), writer)
+    out = await _crawl(monkeypatch, jobs or _described(), writer)
     writer.close()
     return out, list(ji.read_shard(writer.path))
 
 
 async def test_facts_only_with_the_switch_and_no_description_text(monkeypatch, tmp_path):
-    off_out, off = await _shard(monkeypatch, tmp_path, "off", "")
-    on_out, on = await _shard(monkeypatch, tmp_path, "on", "1")
+    jobs = _described()                                        # one posting time for both runs
+    off_out, off = await _shard(monkeypatch, tmp_path, "off", "", jobs)
+    on_out, on = await _shard(monkeypatch, tmp_path, "on", "1", jobs)
     assert off_out == on_out                                   # Postgres statements untouched
     assert "f" not in off[0]
     facts = on[0].pop("f")
