@@ -54,7 +54,19 @@ jobs:
           set -euo pipefail
           [[ "$LIMIT" =~ ^[0-9]+$ ]] && [[ "$MAX_MIN" =~ ^[0-9]+$ ]] || { echo "numeric inputs required" >&2; exit 2; }
           uv run --no-sync jobs enrich-domains --limit "$LIMIT" --max-minutes "$MAX_MIN" | tee ../enrich.json
+      # Off unless the repo variable LEADS_BALANCE is 1, and only after the owner has run
+      # crawler/src/pgpipe/sql_lead_region.sql. Reads the region (IN/EU/US) with the fewest
+      # contacts; prints counts only. Role mailboxes, robots.txt obeyed.
+      - name: Hiring mailboxes for the region that is behind
+        if: vars.LEADS_BALANCE == '1'
+        continue-on-error: true
+        env:
+          LEADS_BALANCE: ${{ vars.LEADS_BALANCE }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync python -m src.pgpipe.leads_balance nightly --max-minutes 12 --write | tee ../leads.json
       - name: Summary
         if: always()
         run: |
-          { echo "### enrich-domains"; echo '```json'; cat ../enrich.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### enrich-domains"; echo '```json'; cat ../enrich.json 2>/dev/null || echo '{}'; echo '```'
+            if [[ -f ../leads.json ]]; then echo "### leads-balance"; echo '```json'; cat ../leads.json; echo '```'; fi; } >> "$GITHUB_STEP_SUMMARY"

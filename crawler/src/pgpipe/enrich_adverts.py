@@ -75,9 +75,9 @@ async def fetch_ashby(board, client):
     return out
 
 
-def pick_details(jobs: list[dict], n: int) -> list[dict]:
-    """Up to n jobs with distinct role families, then distinct countries."""
-    chosen, seen = [], set()
+def pick_details(jobs: list[dict], n: int, known: set[str] = frozenset()) -> list[dict]:
+    """Up to n jobs with distinct role families (those not in `known` first), then distinct countries."""
+    chosen, seen = [], set(known)
     ranked = [(j, ec.role_family_all(j["title"]), frozenset(ec.countries_of(j["locations"]))) for j in jobs]
     while ranked and len(chosen) < n:
         best = max(ranked, key=lambda x: bool(x[2]) * 4 + (x[1] not in seen) * 2 + bool(x[2] - seen) + (x[1] != "other") * 0.5)

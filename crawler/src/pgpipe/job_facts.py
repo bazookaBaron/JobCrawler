@@ -22,6 +22,7 @@ import re
 from src.core.experience_extract import extract_experience
 from src.core.monitors import DiscoveredJob
 from src.core.technology_resolve import _load_patterns_with_keywords, match_technologies
+from src.pgpipe.enrich_common import pay_from_text
 from src.report import classify, derive, geo, salary
 from src.shared.constants import get_data_dir
 
@@ -47,6 +48,9 @@ _MONEY_BEFORE = re.compile(rf"(?:[$€£]|\b{_CUR})\s{{0,3}}$")
 _MONEY_AFTER = re.compile(
     rf"\s{{0,3}}(?:[kK]\b\s{{0,2}})?(?:[$€£]|{_CUR}\b|zł|Kč|kr\b|Ft\b|lei\b|лв)"
 )
+# Indian pay is written "₹12 - 18 LPA", "INR 12,00,000", "Rs. 50,000 per month", "CTC: 8-10 lakhs"
+_INR_BEFORE = re.compile(r"(?:₹|\bINR|\bRs\.?|\b(?:CTC|[Ss]alary)\s{0,2}[:–-])\s{0,3}$")
+_INR_AFTER = re.compile(r"\s{0,3}(?:₹|INR\b|LPA\b|la(?:kh|c)s?\b|cr(?:ores?)?\b)", re.I)
 _YEARS = re.compile(
     r"year|month|jahr|\bans?\b|\bann[oi]|año|jaar|\bår\b|monat|mois|mes[ei]|maand|måned", re.I
 )
@@ -103,6 +107,20 @@ def _positions(low: str, words: tuple[str, ...]) -> list[int]:
             out.append(i)
             i = low.find(word, i + len(word))
     return out
+
+
+def _indian_pay(text: str) -> tuple[float, float] | None:
+    """Yearly rupee pay stated in the text. The shared parser does not know rupees."""
+    spots = [
+        m.start()
+        for m in _NUMBER.finditer(text)
+        if _INR_AFTER.match(text, m.end())
+        or _INR_BEFORE.search(text, max(0, m.start() - 12), m.start())
+    ]
+    if not spots:
+        return None
+    found = pay_from_text(_windows(text, spots, 200), {"IN"})
+    return (found[0][2], found[0][3]) if found else None
 
 
 def _number_windows(text: str) -> tuple[str, str]:
@@ -225,6 +243,8 @@ def facts_of(job: DiscoveredJob, country: str) -> dict:
     lo, hi, currency, _unit, _source = salary.normalize(base, pay_text or None)
     if lo is not None:
         out["p"] = [round(lo), round(hi), currency]
+    elif country == "IN" and (rupees := _indian_pay(text)):
+        out["p"] = [round(rupees[0]), round(rupees[1]), "INR"]
 
     described = len(text) >= MIN_DESC
     skills = _skills(f"{job.title or ''}\n{text}")
