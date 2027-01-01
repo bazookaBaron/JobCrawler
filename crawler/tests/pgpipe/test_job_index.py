@@ -543,7 +543,7 @@ def test_workflow_gives_the_token_only_to_index_steps():
     assert [c["cron"] for c in wf[True]["schedule"]] == ["30 7 * * *"]
     holders = {(name, step["name"]) for name, job in wf["jobs"].items() for step in job["steps"]
                if "JOB_INDEX_TOKEN" in step.get("env", {})}
-    assert {j for j, _ in holders} == {"crawl", "linkedin", "job-index"} and len(holders) == 4
+    assert {j for j, _ in holders} == {"crawl", "linkedin", "job-index"} and len(holders) == 6
     assert "JOB_INDEX_TOKEN" not in {**wf["env"], **{k: v for j in wf["jobs"].values() for k, v in j.get("env", {}).items()}}
     for job in ("crawl", "linkedin"):
         step = next(s for s in wf["jobs"][job]["steps"] if "JOB_INDEX_TOKEN" in s.get("env", {}))

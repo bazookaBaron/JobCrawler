@@ -112,6 +112,7 @@ class IndexWriter:
                       facts: dict[str, dict] | None = None) -> None:
         now = int(time.time())
         slug = board["board_slug"]
+        records = list(records)
         jobs = [
             {"url": r[4], "title": r[5], "company_slug": r[0], "location": r[7], "country": r[14],
              "source": r[2], "external_id": r[3], "seniority": r[13], "role_family": r[16],
@@ -121,6 +122,8 @@ class IndexWriter:
         for j in jobs:
             if facts and facts.get(j["url"]):
                 j["f"] = facts[j["url"]]
+        if os.environ.get("SEARCH_FILE", "").strip() == "1":
+            _add_search_extras(jobs, records)
         self._write(jobs, {"board_slug": slug, "board_url": board["board_url"], "partial": partial})
         self.boards += 1
         if self.boards % FLUSH_EVERY_BOARDS == 0 and self._fh is not None:
@@ -143,6 +146,19 @@ class IndexWriter:
         if self.errors <= 3:
             print(f"[job-index] writer error (crawl continues): {type(exc).__name__}: {exc}",
                   file=sys.stderr, flush=True)
+
+
+def _add_search_extras(jobs: list[dict], records: list[tuple]) -> None:
+    """Off by default. What only the public search file needs, as "x"; the merge ignores it."""
+    try:
+        from src.pgpipe.search_index import extras_of  # imports this module
+
+        for job, record in zip(jobs, records, strict=True):
+            extra = extras_of(record)
+            if extra:
+                job["x"] = extra
+    except Exception as exc:  # noqa: BLE001 - never lose a board over this
+        print(f"[search-file] extras skipped: {type(exc).__name__}", file=sys.stderr, flush=True)
 
 
 def read_shard(path: Path) -> Iterator[dict]:

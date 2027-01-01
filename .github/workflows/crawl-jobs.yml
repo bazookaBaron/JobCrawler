@@ -29,6 +29,8 @@ name: crawl-jobs
 # artifacts would be too: shards upload straight to that release instead, and the
 # `job-index` job merges them. It never writes to Postgres, runs beside `finalize`,
 # and cannot fail the crawl.
+# Repo variable SEARCH_FILE=1 also builds the public Jobs search file (search-*.sqlite.gz +
+# search-manifest.json, same private release) after the index is published. Off by default.
 #
 # CRON: once a day at 13:00 IST (07:30 UTC). Repo is public -> unlimited Actions minutes.
 on:
@@ -132,6 +134,7 @@ jobs:
       PGPIPE_SHARD_STAGGER: "20"
       # repo variable, off unless "1": also keep compact facts per posting for the market totals
       MARKET_TOTALS: ${{ vars.MARKET_TOTALS }}
+      SEARCH_FILE: ${{ vars.SEARCH_FILE }}      # 1 = shard lines also keep all places, mode, type
       INDEX_ON: ${{ secrets.JOB_INDEX_REPO != '' && secrets.JOB_INDEX_TOKEN != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -254,12 +257,36 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: uv run --no-sync jobs market-totals --dir "$INDEX_DIR"
+      - name: Jobs search file - build (off unless the repo variable SEARCH_FILE is 1)
+        id: search
+        # the index is already published here; a failure only keeps yesterday's search file
+        if: vars.SEARCH_FILE == '1'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync jobs search-build --dir "$INDEX_DIR" | tee ../search-file.json
+      - name: Jobs search file - publish (manifest last; keep the newest 3)
+        if: vars.SEARCH_FILE == '1' && steps.search.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+        run: uv run --no-sync jobs search-publish --dir "$INDEX_DIR"
       - name: Index summary
         if: always()
         run: |
           {
             echo "### all-roles index"
             echo '```json'; cat ../job-index.json 2>/dev/null || echo '{}'; echo '```'
+            if [ -s ../search-file.json ]; then
+              echo "### jobs search file"
+              echo '```json'; cat ../search-file.json; echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   finalize:

@@ -42,6 +42,10 @@
     jobs index-publish --dir DIR upload the index, then the manifest; keep the newest 3
                                  (all index-* commands do nothing unless JOB_INDEX_REPO and
                                   JOB_INDEX_TOKEN are set; index-merge needs neither)
+    jobs search-build --dir DIR [--sample-out FILE]
+                                 the public jobs search file from a merged work folder, into
+                                 DIR/search-out (60% guard in total and per region)
+    jobs search-publish --dir DIR  upload it, then search-manifest.json; keep the newest 3
     jobs stats                   row counts
 
 Clean re-scrape:  jobs migrate && jobs purge && jobs sync && jobs run --minutes 20
@@ -408,6 +412,30 @@ def _cmd_index(cmd: str, work: str | None = None, file: str | None = None,
     return 0
 
 
+def _cmd_search(cmd: str, work: str, sample_out: str | None = None) -> int:
+    """search-build / search-publish. The index is already published when these run."""
+    from src.pgpipe import search_index
+
+    try:
+        cfg = job_index.settings_from_env()
+        store = job_index.ReleaseStore(cfg) if cfg else None
+        if cmd == "search-build":
+            _p({"search_file": search_index.build(Path(work), store)})
+            if sample_out:            # job titles go to a local file, never to the (public) log
+                search_index.write_sample(Path(work) / "search.sqlite", Path(sample_out))
+        elif store is None:
+            _p({cmd: "skipped", "reason": "JOB_INDEX_REPO / JOB_INDEX_TOKEN not set"})
+        else:
+            _p({"search_file": search_index.publish(store, Path(work))})
+    except (job_index.JobIndexError, search_index.SearchIndexError) as exc:
+        print(f"::error::search-file: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # noqa: BLE001 - type only: no job data in public logs
+        print(f"::error::search-file: {cmd} failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
 async def _cmd_market_totals(work: str, dry_run: bool, unmapped_out: str | None) -> int:
     """Exit 0 also when the tables do not exist yet; 1 with an ::error:: on failure."""
     try:
@@ -506,6 +534,10 @@ def main() -> None:
     up.add_argument("--label", required=True)
     for name in ("index-fetch", "index-merge", "index-publish"):
         sub.add_parser(name).add_argument("--dir", required=True)
+    sb = sub.add_parser("search-build", help="the public jobs search file")
+    sb.add_argument("--dir", required=True)
+    sb.add_argument("--sample-out", help="local file: 300 random jobs with labels, to check by hand")
+    sub.add_parser("search-publish").add_argument("--dir", required=True)
     mt = sub.add_parser("market-totals", help="daily market totals from a merged index work folder")
     mt.add_argument("--dir", required=True)
     mt.add_argument("--dry-run", action="store_true", help="counts only, no database")
@@ -578,6 +610,8 @@ def main() -> None:
         rc = _cmd_index(args.cmd, file=args.file, label=args.label)
     elif args.cmd in ("index-fetch", "index-merge", "index-publish"):
         rc = _cmd_index(args.cmd, work=args.dir)
+    elif args.cmd in ("search-build", "search-publish"):
+        rc = _cmd_search(args.cmd, args.dir, getattr(args, "sample_out", None))
     elif args.cmd == "market-totals":
         rc = asyncio.run(_cmd_market_totals(args.dir, args.dry_run, args.unmapped_out))
     elif args.cmd == "market-backfill":
