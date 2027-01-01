@@ -349,7 +349,7 @@ def test_cli_builds_locally_and_prints_no_job_data(tmp_path, monkeypatch, capsys
     assert failed.value.code == 1 and "::error::search-file" in capsys.readouterr().err
 
 
-def test_workflow_steps_are_off_by_default_and_cannot_fail_the_crawl():
+def test_workflow_steps_are_on_unless_switched_off_and_cannot_fail_the_crawl():
     path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "crawl-jobs.yml"
     jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
     steps = jobs["job-index"]["steps"]
@@ -358,7 +358,7 @@ def test_workflow_steps_are_off_by_default_and_cannot_fail_the_crawl():
     ours = [i for i, r in enumerate(runs) if "jobs search-" in r]
     assert len(ours) == 2 and min(ours) > published
     for i in ours:
-        assert steps[i]["if"].startswith("vars.SEARCH_FILE == '1'")
+        assert steps[i]["if"].startswith("vars.SEARCH_FILE != '0'")
         assert steps[i]["continue-on-error"] is True and steps[i]["timeout-minutes"] <= 10
     assert jobs["job-index"]["continue-on-error"] is True
-    assert jobs["crawl"]["env"]["SEARCH_FILE"] == "${{ vars.SEARCH_FILE }}"
+    assert jobs["crawl"]["env"]["SEARCH_FILE"] == "${{ vars.SEARCH_FILE || '1' }}"
