@@ -35,8 +35,13 @@ class Conn:
 
 
 class Pool:
+    known = ()          # role families whose pay is stored already
+
     def __init__(self, conn):
         self.conn = conn
+
+    async def fetch(self, *_):
+        return [{"role_family": f} for f in self.known]
 
     async def fetchrow(self, *_):
         return {"name": "Acme", "website": "https://acme.com"}
@@ -110,3 +115,10 @@ def test_off_switch(monkeypatch):
     monkeypatch.setenv("PGPIPE_WORKDAY_EXTRAS", "0")
     conn, calls, _ = go(monkeypatch)
     assert not calls and not conn.rows
+
+
+def test_roles_without_pay_are_read_first(monkeypatch):
+    monkeypatch.setattr(wx, "DETAILS", 1)
+    monkeypatch.setattr(Pool, "known", ("software", "healthcare"))
+    _, calls, _ = go(monkeypatch)
+    assert len(calls) == 1 and calls[0].endswith("x_3")       # the accountant

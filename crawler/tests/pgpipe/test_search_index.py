@@ -183,11 +183,13 @@ def test_file_follows_the_contract(tmp_path):
     enums = json.loads(_rows(work, "SELECT value FROM meta WHERE key='enums'")[0][0])
     no = {k: {e["slug"]: e["id"] for e in v} for k, v in enums.items()}
     facet = _rows(work, "SELECT country, region, field, role, mode, type, level, posted, has_pay,"
-                        " source FROM facet ORDER BY id")  # fmt: skip
+                        " source, job_group FROM facet ORDER BY id")  # fmt: skip
     assert facet[2][:3] == (276, 3, no["field"]["healthcare"])
     assert facet[2][4:7] == (no["mode"]["hybrid"], no["type"]["part_time"], no["level"]["manager"])
     assert facet[1][3] == no["role"]["registered-nurse"] and facet[1][8] == 1
     assert facet[0][7] == NOW and facet[0][9] == no["source"]["linkedin"]
+    assert [f[10] for f in facet] == [no["job_group"]["tech"]] + [no["job_group"]["other"]] * 2
+    assert {e["slug"]: e["group"] for e in enums["field"]}["finance"] == "corporate"
 
     def found(q):
         return [r[0] for r in _rows(work, "SELECT rowid FROM fts WHERE fts MATCH ? ORDER BY 1", q)]

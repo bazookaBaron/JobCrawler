@@ -40,6 +40,13 @@ _REWRITES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pat), repl)
     for pat, repl in (
         (r"[‐-―−]", "-"),
+        ("_", " - "),  # "IN_Senior Associate_Data Engineer_Pune"
+        # "Relationship Manager-Equipment Finance", "Manager-Payroll"
+        (
+            r"\b(manager|executive|officer|associate|analyst|consultant|specialist|head|developer"
+            r"|engineer|trainee|intern)-(?=[a-z])(?!(?:in|to|level|led|at|on)\b)",
+            r"\1 - ",
+        ),
         (r"\(?(?<![a-z])[mfwdhx](?:\s*/\s*[mfwdhx*]){1,3}(?![a-z])\)?", " "),  # (m/f/d)
         (r"\bu[ix]\s*(?:/|&|and)\s*u[ix]\b", "uiux"),
         (r"\bfull[\s-]?stack\b", "full stack"),
@@ -119,7 +126,12 @@ _ALIASES = {
     "DevOps Engineer": ("devsecops engineer",),
     "MLOps Engineer": ("machine learning operations engineer",),
     "Machine Learning Engineer": ("computer vision engineer", "deep learning engineer"),
-    "AI Engineer": ("llm engineer", "large language model engineer", "generative ai engineer"),
+    "AI Engineer": (
+        "llm engineer",
+        "large language model engineer",
+        "generative ai engineer",
+        "genai engineer",
+    ),
     "Business Intelligence Developer": ("business intelligence engineer", "bi developer"),
     "Systems Engineer": ("system engineer",),
     "Backend Engineer": (
@@ -172,6 +184,7 @@ _ALIASES = {
     "Data Scientist": ("data science intern",),
     "Engineering Manager": ("software engineering manager", "software development manager"),
     "Technical Lead": ("tech lead",),
+    "QA Lead": ("test lead", "qa team lead"),
     "Team Leader": ("team lead",),
     "SDET": ("software development engineer in test",),
     "QA Engineer": ("quality assurance engineer", "software quality engineer", "qa tester"),
@@ -180,9 +193,56 @@ _ALIASES = {
     "Security Engineer": ("cyber security engineer",),
     "System Administrator": ("systems administrator",),
     "Finance Controller": ("financial controller",),
-    "Customer Service Representative": ("customer service associate",),
+    "Customer Service Representative": (
+        "customer service associate",
+        "customer care representative",
+        "call center representative",
+    ),
     "Pharmacy Technician": ("pharmacy tech",),
-    "Talent Acquisition Specialist": ("talent acquisition partner",),
+    "Talent Acquisition Specialist": (
+        "talent acquisition partner",
+        "talent acquisition executive",
+        "talent acquisition associate",
+    ),
+    "Recruiter": ("recruitment specialist", "recruitment executive", "recruitment consultant"),
+    "Payroll Specialist": ("payroll analyst", "payroll associate", "payroll executive"),
+    "HR Business Partner": ("hrbp",),
+    "Accounts Payable Specialist": (
+        "accounts payable analyst",
+        "accounts payable associate",
+        "accounts payable executive",
+    ),
+    "Accounts Receivable Specialist": (
+        "accounts receivable analyst",
+        "accounts receivable associate",
+        "accounts receivable executive",
+    ),
+    "Billing Specialist": ("billing analyst",),
+    "Tax Analyst": ("tax associate", "tax senior"),
+    "Collections Specialist": (
+        "collections executive",
+        "collection executive",
+        "collections analyst",
+    ),
+    "Customer Support Executive": ("customer service executive", "customer care executive"),
+    "Customer Success Associate": ("customer success executive", "customer success specialist"),
+    "Process Associate": ("process executive",),
+    "Technical Support Engineer": ("support engineer",),
+    "Sales Executive": ("sales officer", "sales representative"),
+    "Sales Development Representative": (
+        "business development representative",
+        "account development representative",
+    ),
+    "Marketing Executive": ("marketing associate", "marketing specialist"),
+    "SEO Specialist": ("seo executive", "seo analyst"),
+}
+
+# the name of the work in place of the job: "Product Management - Lending"
+_WORK = {
+    "product management": "product manager",
+    "program management": "program manager",
+    "project management": "project manager",
+    "talent acquisition": "talent acquisition specialist",
 }
 
 _ROMAN = {"i": "entry", "ii": "mid", "iii": "senior", "iv": "senior", "v": "senior"}
@@ -428,9 +488,16 @@ _RANKS = frozenset(
 
 def _reorder(rank: str, subject: list[str], cat: Catalogue) -> Role | None:
     """ "Manager, Sales" / "Director of Marketing" -> sales manager / marketing manager."""
+    work = _WORK.get(" ".join(_core(subject)))
+    if work is not None:  # "Director of Product Management"
+        return cat.phrases.get(work) if rank in ("manager", "director", "head", "lead") else None
     if rank in ("director", "head"):  # only when the whole subject is a managed area
         return cat.phrases.get(" ".join([*_core(subject), "manager"]))
     return _find([*_core(subject), rank], cat)
+
+
+# a grade, not a job: "Senior Associate - Data Engineer"
+_GRADES = {"associate", "analyst", "consultant", "specialist", "executive"}
 
 
 def _role_of(segments: list[list[str]], cat: Catalogue) -> Role | None:
@@ -443,7 +510,7 @@ def _role_of(segments: list[list[str]], cat: Catalogue) -> Role | None:
         if seg:
             cleaned.append(seg)
     for i, seg in enumerate(cleaned):
-        role = _find(seg, cat)
+        role = _find(seg, cat) or cat.phrases.get(_WORK.get(" ".join(_core(seg)), ""))
         if role is not None:
             return role
         core = _core(seg) or seg[-1:]
@@ -451,7 +518,10 @@ def _role_of(segments: list[list[str]], cat: Catalogue) -> Role | None:
         if of:
             return _reorder(of[1], _QUALIFIER.sub("", of[2]).split(), cat)
         if len(core) == 1 and core[0] in _RANKS:
-            return _reorder(core[0], cleaned[i + 1], cat) if i + 1 < len(cleaned) else None
+            if i + 1 == len(cleaned):
+                return None
+            role = _reorder(core[0], cleaned[i + 1], cat)
+            return role or (_find(cleaned[i + 1], cat) if core[0] in _GRADES else None)
         if core and core[-1] in cat.job_nouns and core != ["nurse"]:  # "Nurse, RN"
             return None  # this is the job, and it is not in the catalogue
     return None

@@ -14,6 +14,7 @@ import asyncpg
 import httpx
 
 from src.core.monitors import BoardGoneError, DiscoveredJob, get_discoverer
+from src.pgpipe import advert_pay
 from src.pgpipe.config import settings
 from src.pgpipe.country import classify_country
 from src.pgpipe.dbguard import SizeGuard
@@ -251,7 +252,7 @@ async def crawl_board(
         "company_slug": board["company_slug"],
     }
     facts_of = _facts_reader() if index is not None else None
-    if facts_of is not None:
+    if facts_of is not None or advert_pay.enabled():
         board_dict["with_text"] = True  # pay, experience and skills are read from the text
 
     try:
@@ -332,6 +333,8 @@ async def crawl_board(
             board["board_slug"], len(records), json.dumps(yield_by_country),
             f"partial: list cut short at {len(jobs)} jobs" if truncated else None,
         )
+    if advert_pay.enabled() and not blocked and monitor_type != "workday":  # Workday lists have no text
+        await advert_pay.record(pool, board["company_slug"], jobs)  # never raises
     if monitor_type == "workday":
         await record_extras(pool, board_dict, jobs, http, guard)   # never raises
     return {

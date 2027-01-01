@@ -38,7 +38,7 @@ def due(board_slug: str, today: date) -> bool:
     return zlib.crc32(board_slug.encode()) % ROTATION_DAYS == today.toordinal() % ROTATION_DAYS
 
 
-async def _details(board: dict, jobs: list[dict], http) -> int:
+async def _details(board: dict, jobs: list[dict], http, known: set[str] = frozenset()) -> int:
     """Fill in the text of a few adverts; returns how many were read."""
     global _refused
     from src.pgpipe import enrich_adverts as ea
@@ -46,7 +46,7 @@ async def _details(board: dict, jobs: list[dict], http) -> int:
     tenant, dc, site = _cfg(board)
     prefix, api = f"{_base(tenant, dc)}/{site}", f"{_base(tenant, dc)}/wday/cxs/{tenant}/{site}"
     read = 0
-    for j in ea.pick_details(jobs, DETAILS):
+    for j in ea.pick_details(jobs, DETAILS, known):
         if _refused or not (j["url"] or "").startswith(prefix + "/"):
             break
         await _gate.wait(settings.workday_gap_seconds)
@@ -72,8 +72,12 @@ async def _record(pool, board: dict, found: list, http, guard) -> None:
     read = 0
     if not _refused and due(board["board_slug"], date.today()):
         try:
+            # roles whose pay is already known wait, so each turn reads something new
+            known = {r["role_family"] for r in await pool.fetch(
+                "select distinct role_family from crawler.company_pay where company_slug=$1 and source='advert'"
+                " and as_of > current_date - 180", slug)}
             async with asyncio.timeout(BUDGET_SECONDS / 2):
-                read = await _details(board, jobs, http)
+                read = await _details(board, jobs, http, known)
         except Exception as exc:  # noqa: BLE001 - keep the counts; adverts already read stay in `jobs`
             log.warning("workday.adverts_failed", error=type(exc).__name__)
     row = await pool.fetchrow("select name, website from crawler.company where slug=$1", slug)

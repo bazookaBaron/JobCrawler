@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from src.pgpipe import search_labels as labels
 from src.pgpipe.config import settings
 from src.pgpipe.job_index import BOARDS_FILE, JobIndexError
 from src.pgpipe.market_roles import catalogue, match_title
@@ -70,8 +71,10 @@ class Job:
     internship: bool = False
 
     def total_keys(self) -> tuple[tuple[str, str], ...]:
-        if self.role is None:
+        if self.field_id is None:
             return ((self.country, "*"),)
+        if self.role is None:  # "FP&A Lead": a finance job, though no role of the list fits
+            return ((self.country, "*"), (self.country, f"field:{self.field_id}"))
         return (
             (self.country, "*"),
             (self.country, f"field:{self.field_id}"),
@@ -370,7 +373,8 @@ def compute(
     for j in [*jobs, *(previous or ())]:
         m = match_title(j.title)
         j.level, j.internship = m.level, m.internship
-        j.role, j.field_id = (m.role.slug, m.role.field) if m.role else (None, None)
+        j.role = m.role.slug if m.role else None
+        j.field_id = m.role.field if m.role else labels.field_of(j.title)
 
     built_ts = built.timestamp()
     previous = previous or []
@@ -464,6 +468,11 @@ def compute(
             ][:RELATED]
             if others:
                 stats["related"] = others
+        if kind == "all" and group:
+            groups = Counter(labels.group_of(j.title, j.field_id) or "unknown" for j in group)
+            stats["groups"] = [
+                {"k": k, "n": groups[k]} for k in (*labels.GROUPS, "unknown") if groups[k]
+            ]
         pay = stats.get("pay")
         now_rows.append(
             {
@@ -484,7 +493,7 @@ def compute(
             }
         )
 
-    unmapped = Counter(" ".join(j.title.split()).lower() for j in jobs if j.role is None)
+    unmapped = Counter(" ".join(j.title.split()).lower() for j in jobs if j.field_id is None)
     run = {
         "boards_answered": len(complete),
         "boards_both": len(both),

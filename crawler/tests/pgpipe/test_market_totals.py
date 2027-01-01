@@ -298,7 +298,7 @@ def test_unknown_blocks_are_left_out():
     now = by_key(mt.compute([job(i, posted=None) for i in range(5)], None, set(), BUILT).now)[
         "US", "*"
     ]
-    assert set(now["stats"]) == {"levels", "companies", "top5_share", "titles"}
+    assert set(now["stats"]) == {"levels", "companies", "top5_share", "titles", "groups"}
     assert (now["remote_share"], now["entry_share"], now["pay_cur"]) == (None, None, None)
 
 
