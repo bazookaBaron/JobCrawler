@@ -358,7 +358,7 @@ def test_workflow_steps_are_on_unless_switched_off_and_cannot_fail_the_crawl():
     ours = [i for i, r in enumerate(runs) if "jobs search-" in r]
     assert len(ours) == 2 and min(ours) > published
     for i in ours:
-        assert steps[i]["if"].startswith("vars.SEARCH_FILE != '0'")
+        assert steps[i]["if"].startswith("(vars.SEARCH_FILE || '1') != '0'")  # unset == '0' on GitHub
         assert steps[i]["continue-on-error"] is True and steps[i]["timeout-minutes"] <= 10
     assert jobs["job-index"]["continue-on-error"] is True
     assert jobs["crawl"]["env"]["SEARCH_FILE"] == "${{ vars.SEARCH_FILE || '1' }}"

@@ -1,0 +1,50 @@
+name: search-file
+
+# Builds the Jobs page's search file again from the index already published, without a crawl.
+# Runs by hand, or when this file changes. Work mode and extra places come with the next crawl.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/search-file.yml"]
+
+concurrency:
+  group: crawl-jobs            # never next to a crawl: both write the same release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  INDEX_DIR: ${{ github.workspace }}/job-index
+  SEARCH_FILE: "1"
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+      - name: Fetch the published index, build and publish the search file
+        env:
+          JOB_INDEX_REPO: ${{ secrets.JOB_INDEX_REPO }}
+          JOB_INDEX_TOKEN: ${{ secrets.JOB_INDEX_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync jobs index-fetch --dir "$INDEX_DIR"
+          mv "$INDEX_DIR/previous.sqlite" "$INDEX_DIR/index.sqlite"
+          uv run --no-sync jobs search-build --dir "$INDEX_DIR" | tee ../search-file.json
+          uv run --no-sync jobs search-publish --dir "$INDEX_DIR"
+          { echo '```json'; cat ../search-file.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # counts only: readable through the public API without signing in
+          echo "::notice title=search-file::$(tr -d '\n' < ../search-file.json | cut -c1-3500)"

@@ -262,7 +262,7 @@ jobs:
       - name: Jobs search file - build (on unless the repo variable SEARCH_FILE is 0)
         id: search
         # the index is already published here; a failure only keeps yesterday's search file
-        if: vars.SEARCH_FILE != '0'
+        if: (vars.SEARCH_FILE || '1') != '0'
         continue-on-error: true
         timeout-minutes: 8
         env:
@@ -272,7 +272,7 @@ jobs:
           set -euo pipefail
           uv run --no-sync jobs search-build --dir "$INDEX_DIR" | tee ../search-file.json
       - name: Jobs search file - publish (manifest last; keep the newest 3)
-        if: vars.SEARCH_FILE != '0' && steps.search.outcome == 'success'
+        if: (vars.SEARCH_FILE || '1') != '0' && steps.search.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 5
         env:
