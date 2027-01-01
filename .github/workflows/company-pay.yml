@@ -1,0 +1,84 @@
+name: company-pay
+
+# Pay per company and role from the US Department of Labor's public filing files, then the
+# estimates built on them. Totals only: no person's name, email or phone is read into the
+# database. Runs by hand, or when this file changes (a new fiscal year or quarter).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/company-pay.yml"]
+
+concurrency:
+  group: company-pay
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  LOCAL_DATABASE_URL: ${{ secrets.LOCAL_DATABASE_URL }}
+  PGPIPE_SCHEMA: crawler
+  FILES: >-
+    LCA_Disclosure_Data_FY2026_Q1 LCA_Disclosure_Data_FY2026_Q2 LCA_Disclosure_Data_FY2026_Q3
+    LCA_Disclosure_Data_FY2026_Q4 PERM_Disclosure_Data_FY2026_Q4
+
+jobs:
+  pay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install dependencies (locked)
+        run: uv sync --frozen
+      - name: Download the public files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pay"
+          for f in $FILES; do
+            curl -fsSL --retry 4 --retry-delay 10 -A "JobCrawlerEnrich/1.0" -o "$RUNNER_TEMP/pay/$f.xlsx" "https://www.dol.gov/media/$f.xlsx"
+            sleep 3
+          done
+      - name: Company names to match against
+        run: |
+          set -euo pipefail
+          uv run --no-sync python - "$RUNNER_TEMP/pay/companies.tsv" <<'PY'
+          import asyncio, os, sys
+          import asyncpg
+
+          async def main():
+              conn = await asyncpg.connect(os.environ["LOCAL_DATABASE_URL"], statement_cache_size=0, timeout=30)
+              try:
+                  rows = await conn.fetch("select slug, name, coalesce(domain, '') from crawler.company")
+              finally:
+                  await conn.close()
+              with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as fh:
+                  for r in rows:
+                      fh.write("\t".join(" ".join(str(v or "").split()) for v in r) + "\n")
+              print("companies", len(rows))
+
+          try:
+              asyncio.run(main())
+          except Exception as exc:  # database messages can hold row values
+              raise SystemExit(f"failed: {type(exc).__name__}") from None
+          PY
+          : > "$RUNNER_TEMP/pay/boards.tsv"
+      - name: Read the files (pay only)
+        run: |
+          set -euo pipefail
+          uv run --no-sync --with python-calamine==0.5.3 python -m src.pgpipe.enrich_lca --pay-only \
+            --data "$RUNNER_TEMP/pay" --xlsx "$RUNNER_TEMP"/pay/LCA_*.xlsx "$RUNNER_TEMP"/pay/PERM_*.xlsx --out "$RUNNER_TEMP/pay/filings.db"
+      - name: Store pay, then the estimates
+        run: |
+          set -euo pipefail
+          uv run --no-sync python -m src.pgpipe.enrich_load --dry-run "$RUNNER_TEMP/pay/filings.db"
+          uv run --no-sync python -m src.pgpipe.enrich_load "$RUNNER_TEMP/pay/filings.db"
+          uv run --no-sync python -m src.pgpipe.pay_estimate --live --write

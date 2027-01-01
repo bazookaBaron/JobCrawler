@@ -83,7 +83,7 @@ env:
   RETAIN_DAYS: "3"
   PGPIPE_CLOSE_AFTER_DAYS: "2"
   # Save the pay stated in the adverts just read to crawler.company_pay (1 = on).
-  PGPIPE_ADVERT_PAY: ${{ vars.PGPIPE_ADVERT_PAY || '0' }}
+  PGPIPE_ADVERT_PAY: ${{ vars.PGPIPE_ADVERT_PAY || '1' }}
   MAX_DB_MB: "420"
 
 jobs:

@@ -1,6 +1,6 @@
 """Pay stated in the adverts the nightly crawl has just read -> crawler.company_pay.
 
-Off unless PGPIPE_ADVERT_PAY=1. No extra request: it uses the descriptions and pay fields that the
+On in the daily job (PGPIPE_ADVERT_PAY=1); off when unset. No extra request: it uses the descriptions and pay fields that the
 board's own list already returned. Same reading rules and same table rows as enrich_adverts.
 Only counts are logged; no advert text is kept.
 """
