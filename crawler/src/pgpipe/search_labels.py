@@ -1,11 +1,12 @@
 # ruff: noqa: E501  (word lists)
-"""Labels for the public Jobs search file: field, role, level, work mode, job type.
+"""Labels of a job: field, role, job group, level, work mode, job type.
 
-Wider than market_roles on purpose, and used by search_index only. A title that
-market_roles knows keeps that role and field; the others may still get a field
-from the rules below (English plus the common words of the larger European
-languages), then from the department the employer gave. The market numbers and
-Auto Apply never read this file. No rule fits -> "not stated", never a guess.
+Wider than market_roles on purpose. A title that market_roles knows keeps that role
+and field; the others may still get a field from the rules below (English plus the
+common words of the larger European languages), then from the department the employer
+gave. Used by the Jobs search file, by the field rows of the market totals and by the
+company hiring numbers (enrich_common). Auto Apply never reads this file. No rule
+fits -> "not stated", never a guess.
 """
 
 from __future__ import annotations
@@ -145,7 +146,7 @@ _w(
 _w(
     "healthcare",
     r"nurs(?:e|es|ing)|midwi\w+|physician\w*|surgeon|doctor|md|hospitalist|\w*therap(?:ist|ists|y|ie)|"
-    r"\w+ologist|anesthe\w+|crna|psychiatr\w+|psycholog\w+|pediatric\w*|paediatric\w*|pharmac(?:y|ist|ien\w*)|"
+    r"(?!archa?eolog|geolog)\w+ologist|(?:endo|ortho|perio|prostho)dontist\w*|advanced practice provider|anesthe\w+|crna|psychiatr\w+|psycholog\w+|pediatric\w*|paediatric\w*|pharmac(?:y|ist|ien\w*)|"
     r"dent(?:al|ist|istry)|hygienist|optometr\w+|optician|podiatr\w+|chiropract\w+|dieti\w+|"
     r"nutritionist|phlebotom\w+|paramedic\w*|emt|medical (?:assistant|director|technologist|"
     r"technician|receptionist|secretary|records|scribe|coder|coding|biller|billing|"
@@ -257,7 +258,7 @@ _w(
 # places people work in
 _w(
     "hospitality",
-    r"chef\w*|cook\w*|cuisinier\w*|baker\w*|boulanger\w*|barista|bartend\w*|barback|server|serveu(?:r|se)|"
+    r"chef\w*|cook\w*|cuisinier\w*|bakers?|bakery|backer\w*|boulanger\w*|barista|bartend\w*|barback|server|serveu(?:r|se)|"
     r"wait(?:er|ress|staff)|host|hostess|busser|dishwash\w*|kitchen|restaurant|food (?:service|"
     r"runner|prep\w*|and beverage|expeditor|safety|production)|culinary|catering|banquet\w*|"
     r"hotel\w*|housekeep\w+|room attendant|guest\w*|concierge|front office|front desk|"
@@ -265,7 +266,7 @@ _w(
     r"cabin crew|crew member|team member (?:restaurant|kitchen)|restaurant team member|shift leader|"
     r"shift manager|sommelier|butcher|deli|pizza\w*|steward\w*|f and b|koch|kochin|beikoch|"
     r"kellner\w*|servicekraft|kuchen\w*|zimmermadchen|hausdame|camarer[oa]|cociner[oa]|cuoco|"
-    r"cameriere|commis\w*|plongeur|receptionniste|kok|kucharz|kelner\w*|rezeption\w*|gastronom\w*|"
+    r"cameriere|commis|commis de \w+|plongeur|receptionniste|kok|kucharz|kelner\w*|rezeption\w*|gastronom\w*|"
     r"airport|casino|dealer|cage cashier|lifeguard|recreation\w*|golf|event server|cafe|dining",
 )
 _w(
@@ -308,7 +309,7 @@ _w(
 _w(
     "construction",
     r"civil\w*|construction|site (?:engineer|manager|supervisor|superintendent)|superintendent|"
-    r"structural|quantity survey\w+|survey(?:or|ing)|estimator|estimating|architect\w*|"
+    r"structural|quantity survey\w+|survey(?:or|ing)|estimator|estimating|architecte\w*|architekt\w*|"
     r"draft(?:er|sman|ing|sperson)|cad|autocad|revit|bim|electrician\w*|plumb\w+|pipefitter|"
     r"hvac\w*|carpent\w+|roof\w+|paint(?:er|ing)|mason\w*|concrete|drywall|glazier|foreman|"
     r"journeyman|apprentice electrician|property (?:manager|management|assistant)|real estate|"
@@ -385,7 +386,7 @@ _w(
     r"volunteer\w*|social (?:services|work)|community (?:health worker|support|engagement|"
     r"development|relations|organizer)|public (?:health|administration|safety|sector|works)|"
     r"government\w*|economist|police|fire(?:fighter)?|probation|correction\w*|emergency|"
-    r"municipal|city|county|military|humanitarian|development officer|donor|philanthrop\w+|"
+    r"municipal|(?:city|county) (?:clerk|manager|engineer|attorney|council)|military|humanitarian|development officer|donor|philanthrop\w+|"
     r"philanthropic|gifts?|clergy|pastor|sozialarbeit\w*|travailleu(?:r|se) social\w*|"
     r"assistant\w* social\w*|trabajador\w* social\w*|youth|shelter|advocacy",
 )
@@ -519,7 +520,109 @@ _VAGUE = re.compile(
 )
 
 
+# Corporate, tech and product jobs whose words also belong to another field ("architect",
+# "server", "quality", "counselor"), and common Indian and service-company titles.
+_FIRST: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (field, re.compile(rf"(?<!\w)(?:{words})(?!\w)"))
+    for field, words in (
+        ("sales", r"(?:client|solutions?) (?:executive|director|partner)|client solutions|presales|"
+            r"sales engineer\w*|(?:solutions engineer\w*)|demo engineer\w*|deal (?:desk|structuring)|"
+            r"bid manager|proposals?|rf[px]|renewals?|"
+            r"gtm engineer|strategic accounts?|(?:gtm|go to market|revenue|sales|field|partner) enablement|partner (?:success|solutions|"
+            r"lead|executive|program)|(?:account|alliance) manage(?:r|ment)|tele ?callers?|kam|"
+            r"inside sales \w+|new business director|sales and \w+"),
+        ("banking", r"relationship (?:manager|executive|officer)|(?:retail )?credit (?:manager|executive|"
+            r"officer|appraisal|monitoring|underwriting)|retail credit|technical valuation|"
+            r"capital markets?|claims?|hind sighting|credit executive|micro ?finance|transaction monitoring"),
+        ("security", r"security incident\w*|incident responder|detection engineer|identity (?:specialist|"
+            r"access|governance|engineer|and access)\w*|identity|user access|sailpoint|cyberark|waf|antivirus|"
+            r"ediscovery|zero trust|security (?:response|operations?) engineer|security specialist|secure private access|okta (?:engineer|lead|architect|administrator)|"
+            r"pam (?:\w+ )?engineer|technology risk|hardware security"),
+        ("legal", r"volljurist\w*|vigilance|forensics?|(?:risk|compliance) (?:comp )?and governance"),
+        ("hr", r"(?:process|product|sales|cx|corporate|soft skills?) trainer|recruit(?:er|ers|ment|ing)|"
+            r"employee experience|people (?:success|process|analytics)|talent (?:manager|business partner|"
+            r"skilling|specialist|associate|lead)|(?:employee |global )?benefits (?:analyst|specialist|manager|"
+            r"operations)|global benefits|reward (?:lead|manager|analyst|specialist)|learning facilitator|"
+            r"immigration (?:executive|specialist)"),
+        ("erp_crm", r"sap|successfactors?|oracle (?:fusion|ebs|erp|hcm|scm|cpq|technical|functional|apex|consult\w+)|"
+            r"(?:oracle|workday) (?:\w+ )*(?:consultant|functional|lead|testing|reporting)|workday|"
+            r"guidewire|servicenow|salesforce|sfdc|netsuite|d ?365|dynamics(?: 365)? (?:\w+ )?(?:engineer|"
+            r"developer|consultant|architect)|temenos|finacle|murex|calypso|avaloq|gainsight|cpq|zuora|"
+            r"onestream|celonis|anaplan|infor m3|techno functional|ukg|enterprise resource planning"),
+        ("data_ai", r"informatica|mdm|master data|knowledge graph|econometric\w*|inference engineer|algorithms?(?: research)?|"
+            r"transcriber|annotat\w+|sterling integrator"),
+        ("mechanical", r"(?:systems )?hardware architect|dft|design verification|pcb|field applications? "
+            r"engineer|gnc|satellites?|spacecraft|combustion|thermal engineer|orbital|fluid systems|biomedical engineer|"
+            r"mechatroni\w+|konstruktionsmechaniker\w*|automatisierungsingenieur\w*|elektroplaner\w*|"
+            r"utrzymania ruchu|ve vyrobe|udrzbar|kvality|jakosci|inzynier \w* ?proces\w*|technolog"),
+        ("qa", r"quality assurance(?: qa)? (?:associate|engineer)|test (?:architect|spec|lead)|application test\w*|quality assurance (?:qa|consultant|analyst)|"
+            r"(?:qa|qe) \w+"),
+        ("supply_chain", r"(?:it|non it|tech|non tech) (?:procurement|purchase|sourcing)|supply planning|scm|"
+            r"versand\w*|biurze zakupow|zakup\w*|transportu wewnetrznego|zoll\w*"),
+        ("devops_it", r"(?:windows|enterprise|principal) server|server (?:admin\w*|engineer)|active directory|"
+            r"(?:office|o|m|microsoft) ?365|microsoft (?:teams|exchange)|netscaler|commvault|sd ?wan|"
+            r"fortigate|fortinet|checkpoint|control m|aix|as ?400|iaas|itil|(?:major )?incident manage\w+|"
+            r"problem manager|release manage\w+|configuration manage\w+|endpoint manage\w+|websphere|datadog|"
+            r"dynatrace|opsramp|observability|(?:enterprise )?monitoring engineer|virtuali[sz]ation|"
+            r"prod(?:uction)? support|infrastructure tooling|reliability engineer network|genesys|service reliability|siam|ci cd|technology services|"
+            r"systems engineer backup|tanium|uem|administrator l\d|network l\d|end user delivery|"
+            r"deployment engineer|managed services? \w+|it modernization"),
+        ("consulting", r"engagement manager|founder'?s (?:office|staff)|founder staff|entrepreneur in "
+            r"residence|professional services|advanced services"),
+        ("support", r"cst|wsparcia technicznego|product support|customer and product support|escalation engineer|technical (?:services|"
+            r"success|account)|customer (?:value|functional support)|cst|support engineering"),
+        ("marketing", r"programmatic|search engine|(?:paid|organic) (?:social|search)|media (?:solutions|"
+            r"consultant|consulting|measurement)|brand (?:lead|activation|advertising)|demand generation|martech|adtech|"
+            r"affiliates?|market activation|product marketing|growth"),
+        ("software", r"(?:technology|application|platform|software|systems?|solutions?|integration|deployed|"
+            r"technical|domain|enterprise|product|delivery|modernization|transformation|dev|studio|agentic) "
+            r"architect(?:ure|s)?|solution (?:engineer|design|owner)|integrations? (?:engineer|manager|"
+            r"technician)|performance engineer|application development|sdlc|power (?:automate|apps)|uipath|rpa|"
+            r"forward deployed|systems? development engineer|aem|ajo|adobe target|workato|akeneo|"
+            r"devex|agile dev(?:eloper|elopment)? team member|magento|cxone|production service developer|finance technology|sensor fusion|platform infrastructure|vice president of engineering|"
+            r"vp engineering|low code"),
+        ("finance", r"rtr|r2r|ptp|o2c|ledger|fixed assets?|acca|reconciliations?|internal controls?|sox|"
+            r"valuations?|internal audit|credit and ar|legal entity controller|controllership|controleur\w* de gestion|cost control|ap officer|deal advisory|"
+            r"restructuring|global payments|cash manager"),
+        ("education", r"admissions? counsell?ors?|guidance counsell?or"),
+        ("operations", r"quality (?:executive|process analyst)|trust and safety|workforce (?:management|mgmt)|"
+            r"order processing|orders|general affairs|business operations?|business performance"),
+        ("content", r"voice talent|transcreator|technical (?:writing|documentation)|documentation|"
+            r"copy supervisor|digital asset executive"),
+        ("product_project", r"product (?:operations?|builder)|pm|delivery transition"),
+        ("design", r"design (?:lead|director)|head of design"),
+    )
+)  # fmt: skip
+# read on the whole title, because the first part of it names something else
+_WHOLE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("data_ai", re.compile(r"\bai (?:trainer|training contributor|voice data)\b")),
+    (
+        "sales",
+        re.compile(
+            r"\b(?:retails? sales|sales associate)\b.*\b(?:housing|dsa|loans?|financial inclusion)\b"
+        ),
+    ),
+    (
+        "software",
+        re.compile(
+            r"\b(?:staff|principal|lead|senior) engineer\b.*\b(?:platform|product|infrastructure|"
+            r"telephony|agent engine|payments|revenue experiences)\b"
+        ),
+    ),
+    (
+        "marketing",
+        re.compile(
+            r"^(?!cst)(?:\w+ ){0,2}(?:manager|director|associate|specialist|lead|executive) (?:paid )?"
+            r"(?:search|social)\b"
+        ),
+    ),
+)
+
+
 def _field_of_text(text: str) -> str | None:
+    for field, rx in _FIRST:
+        if rx.search(text):
+            return field
     for field, rx in _EXCEPTIONS:
         if rx.search(text):
             return field
@@ -529,11 +632,18 @@ def _field_of_text(text: str) -> str | None:
     return None
 
 
+_PLAIN_CONSULTANT = re.compile(
+    r"^(?:(?:senior|principal|lead|associate|staff|junior|managing|technical|functional|domain"
+    r"|professional|service|services) )*consultant(?: (?:[ivx]+|l?\d))?$"
+)
+_CONSULTED = frozenset({"software", "data_ai", "devops_it", "erp_crm", "security", "qa", "hr"})
+
+
 def _texts(title: str) -> list[str]:
     cat = mr.catalogue()
     return [
         " ".join(seg).replace("-", " ")
-        for seg in mr._segments(fold(title).replace("_", " - "), cat.vocab)
+        for seg in mr._segments(fold(title), cat.vocab)
     ]
 
 
@@ -541,11 +651,20 @@ def _texts(title: str) -> list[str]:
 def _wide_field(title: str) -> str | None:
     """The first part of the title that names a field: "Manager - Nursing" is nursing."""
     texts = _texts(title)
+    whole = " ".join(texts)
+    for field, rx in _WHOLE:
+        if rx.search(whole):
+            return field
+    vague = None
     for text in texts:
         field = _field_of_text(text)
-        if field is not None:
-            return field
-    return _field_of_text(" ".join(texts)) if len(texts) > 1 else None
+        if field == "consulting" and _PLAIN_CONSULTANT.match(text):
+            vague = field  # "Consultant - Genesys": what they consult on says more
+        elif field is not None:
+            return field if vague is None or field in _CONSULTED else vague
+    if vague is not None:
+        return vague
+    return _field_of_text(whole) if len(texts) > 1 else None
 
 
 # --- level --------------------------------------------------------------------------
@@ -701,8 +820,6 @@ class Labels:
 
 def labels_of(title: str, department: str | None = None) -> Labels:
     match = mr.match_title(title)
-    if match.role is None and "_" in title:  # "IN_Senior Associate_Data Engineer_Pune"
-        match = mr.match_title(title.replace("_", " - "))
     level = level_of(title)
     if match.role is not None:
         return Labels(match.role.field, match.role.slug, level, "role")
