@@ -5,6 +5,7 @@ No scraper, no description fetch, no R2, no enrichment, no Redis.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -98,6 +99,9 @@ def _to_record(company_slug: str, board_slug: str, source: str, job: DiscoveredJ
     titles = _titles(job)
     locations = job.locations or []
     primary_location = _first(locations)
+    if primary_location and re.fullmatch(r"[A-Z]{2}", primary_location):
+        # SuccessFactors feeds repeat a bare country code in the title: "Technical Lead (IN)"
+        titles = [t.removesuffix(f" ({primary_location})") or t for t in titles]
     raw_date_posted = job.date_posted or None
     return (
         company_slug,

@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
+from src.core.monitors import DiscoveredJob
+from src.pgpipe import ingest
 from src.pgpipe import monitors_country as mc
 from src.pgpipe import monitors_workday as wd
 from src.pgpipe.config import Settings, settings
@@ -172,3 +175,101 @@ async def test_phenom_posts_the_site_filter_and_refuses_an_ignored_one(window, n
         country["v"] = "Spain"
         with pytest.raises(ValueError, match="ignored"):
             await mc.discover_country("phenom", board, c)
+
+
+# --- unknown posting dates, one line per repeated opening ---------------------------------
+
+
+def _merge(tmp_path, lines, previous):
+    import gzip
+
+    from src.pgpipe import job_index as ji
+
+    work = tmp_path / "work"
+    (work / "shards").mkdir(parents=True)
+    with gzip.open(work / "shards" / "s.jsonl.gz", "wt", encoding="utf-8") as fh:
+        fh.writelines(json.dumps(x) + "\n" for x in lines)
+    if previous is not None:
+        ji.build_sqlite(previous, work / "previous.sqlite", "x")
+    (work / "previous.json").write_text(json.dumps({"rows": len(previous)} if previous else None))
+    ji.merge(work, {}, T)
+    con = sqlite3.connect(work / "index.sqlite")
+    try:
+        before = dict(con.execute("SELECT url, posted_before FROM job_posted_before"))
+    except sqlite3.OperationalError:
+        before = {}
+    con.close()
+    return work, before
+
+
+T = 1_798_800_000
+
+
+def _job(url, board, **kw):
+    return {"url": url, "title": "Technical Lead", "company_slug": "hcl", "location": "IN", "country": "IN",
+            "source": "rss", "posted_at": None, "seen": T, "board": board, **kw}
+
+
+def _old(url, board):
+    from src.pgpipe import job_index as ji
+
+    return {**{c: None for c in ji._COLS}, "url": url, "title": "Old", "company_slug": "hcl", "country": "IN",
+            "source": "rss", "board_slug": board, "first_seen": T - 86400, "last_seen": T - 86400}
+
+
+def test_thirty_plus_days_is_a_limit_not_a_date(tmp_path):
+    from src.pgpipe import job_index as ji
+
+    w = ji.IndexWriter(tmp_path / "s.jsonl.gz")
+    recs = [ingest._to_record("acme", "b", "workday", DiscoveredJob(
+        url=f"https://x/{i}", title="Engineer", locations=["Pune, India"], date_posted=d))
+        for i, d in enumerate(["Posted 30+ Days Ago", "Posted 3 Days Ago"])]
+    w.record_board({"board_slug": "b", "board_url": "https://x"}, recs)
+    w.close()
+    plus, exact = [x for x in ji.read_shard(w.path) if "url" in x]
+    assert plus["posted_at"] is None and plus["seen"] - plus["posted_before"] >= 30 * 86400
+    assert exact["posted_at"] and "posted_before" not in exact
+
+
+def test_first_read_of_a_board_is_not_posted_today(tmp_path):
+    lines = [*(_job(f"https://new/{i}", "new") for i in range(3)), _job("https://known/fresh", "known"),
+             *(_job(f"https://grown/{i}", "grown") for i in range(30)),
+             _job("https://li/1", "li", source="linkedin"),
+             *({"board_slug": b, "board_url": b, "partial": False} for b in ("new", "known", "grown"))]
+    work, before = _merge(tmp_path, lines, [_old("https://known/1", "known"), _old("https://grown/x", "grown")])
+    assert set(before.values()) == {T}
+    assert {u.split("/")[2] for u in before} == {"new", "grown"}  # one new job on a known board is new
+
+    from src.pgpipe import search_index as si
+
+    got = si.build(work)
+    # 3 new + 1 known + 30 grown are the same job for a reader (LinkedIn too): one line
+    assert got["rows"] == 1 and got["hidden_duplicates"] == 34
+    con = sqlite3.connect(work / "search.sqlite")
+    assert con.execute("SELECT also_n, posted FROM jobs").fetchone() == (34, None)
+    con.close()
+
+
+def test_unknown_dates_stay_out_of_the_posted_filter(tmp_path):
+    lines = [_job("https://a/1", "a", title="Accountant", posted_before=T - 31 * 86400),
+             _job("https://a/2", "a", title="Recruiter"), _job("https://a/3", "a", title="Cook", posted_at=T - 9),
+             {"board_slug": "a", "board_url": "a", "partial": False}]
+    work, _ = _merge(tmp_path, lines, [_old("https://z/1", "z")])
+    from src.pgpipe import search_index as si
+
+    si.build(work)
+    con = sqlite3.connect(work / "search.sqlite")
+    rows = {t: (p, b, f) for t, p, b, f in con.execute(
+        "SELECT j.title, j.posted, j.posted_before, f.posted FROM jobs j JOIN facet f USING (id)")}
+    con.close()
+    assert rows["Accountant"] == (None, T - 31 * 86400, T - 31 * 86400)
+    assert rows["Recruiter"] == (None, T, 0)
+    assert rows["Cook"] == (T - 9, None, T - 9)
+
+
+def test_bare_country_code_is_cut_from_the_title():
+    def title(t, loc):
+        return ingest._to_record("h", "b", "rss", DiscoveredJob(url="https://x/1", title=t, locations=[loc]))[5]
+
+    assert title("Technical Lead (IN)", "IN") == "Technical Lead"
+    assert title("Technical Lead (IN)", "Pune") == "Technical Lead (IN)"

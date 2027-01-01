@@ -32,6 +32,8 @@ from pathlib import Path
 
 import httpx
 
+from src.pgpipe.posted_at import only_at_least
+
 SCHEMA_VERSION = 1
 TAG = "job-index"
 MANIFEST = "manifest.json"
@@ -113,13 +115,16 @@ class IndexWriter:
         now = int(time.time())
         slug = board["board_slug"]
         records = list(records)
+        records = list(records)
         jobs = [
             {"url": r[4], "title": r[5], "company_slug": r[0], "location": r[7], "country": r[14],
              "source": r[2], "external_id": r[3], "seniority": r[13], "role_family": r[16],
              "posted_at": _unix(r[15]), "seen": now, "board": slug}
             for r in records
         ]
-        for j in jobs:
+        for j, r in zip(jobs, records, strict=True):
+            if only_at_least(r[12]):     # r[12]=the source's own words, e.g. "Posted 30+ Days Ago"
+                j["posted_before"], j["posted_at"] = j["posted_at"], None
             if facts and facts.get(j["url"]):
                 j["f"] = facts[j["url"]]
         if os.environ.get("SEARCH_FILE", "").strip() == "1":
@@ -201,6 +206,32 @@ def _previous_facts(con: sqlite3.Connection) -> dict[str, str]:
         return {}
 
 
+def _previous_before(con: sqlite3.Connection) -> dict[str, int]:
+    try:
+        return dict(con.execute("SELECT url, posted_before FROM job_posted_before").fetchall())
+    except sqlite3.Error:
+        return {}
+
+
+FIRST_READ_MIN = 20
+
+
+def _mark_first_read(rows: dict[str, dict], known: Counter) -> None:
+    """Undated jobs of a board we read for the first time (or far more of it than before) are
+    not new today: they were open already. They get posted_before = first_seen, so nobody
+    counts thousands of old jobs as "last 24 hours". A few new ones on a known board stay as
+    they are. LinkedIn searches only return fresh jobs, so they are left alone."""
+    new: dict[str, list[dict]] = {}
+    for r in rows.values():
+        if r["posted_at"] is None and not r.get("posted_before") and not r.get("known") \
+                and r["source"] != "linkedin":
+            new.setdefault(r["board_slug"], []).append(r)
+    for slug, jobs in new.items():
+        if not known[slug] or len(jobs) > max(FIRST_READ_MIN, known[slug] // 2):
+            for r in jobs:
+                r["posted_before"] = r["first_seen"]
+
+
 def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[str, str],
                now: int, complete_out: set[str] | None = None) -> tuple[list[dict], dict[str, int]]:
     """Fresh rows + the previous rows allowed to stay. A previous row stays only
@@ -225,7 +256,7 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
                     rows[o["url"]] = {
                         **{c: o.get(c) for c in _COLS},
                         "first_seen": o["seen"], "last_seen": o["seen"], "board_slug": o.get("board"),
-                        "facts": o.get("f"),
+                        "facts": o.get("f"), "posted_before": o.get("posted_before"),
                     }
     fresh = len(rows)
     complete = answered & listed
@@ -241,20 +272,29 @@ def merge_rows(shards: Iterable[Path], previous: Path | None, companies: dict[st
         try:
             con.row_factory = sqlite3.Row
             old_facts = _previous_facts(con)
+            old_before = _previous_before(con)
+            known = Counter()             # rows per board in the previous index
             for p in con.execute(f"SELECT {', '.join(_COLS)} FROM jobs"):
                 previous_rows += 1
+                known[p["board_slug"]] += 1
                 cur = rows.get(p["url"])
                 if cur is not None:
                     cur["first_seen"] = min(cur["first_seen"], p["first_seen"] or cur["first_seen"])
                     cur["company"] = cur["company"] or p["company"]
+                    cur["known"] = True
+                    if cur["posted_at"] is None:     # the earliest limit we ever had stays true
+                        cur["posted_before"] = min(
+                            (b for b in (cur["posted_before"], old_before.get(p["url"])) if b), default=None)
                 elif p["board_slug"] not in complete and now - (p["last_seen"] or 0) < CARRY_SECONDS:
                     rows[p["url"]] = dict(p)
-                    rows[p["url"]]["facts"] = old_facts.get(p["url"])
+                    rows[p["url"]].update(facts=old_facts.get(p["url"]), known=True,
+                                          posted_before=old_before.get(p["url"]))
                     carried += 1
                 else:
                     dropped += 1
         finally:
             con.close()
+        _mark_first_read(rows, known)
     for r in rows.values():
         r["company"] = r["company"] or r["company_slug"]
     out = sorted(rows.values(), key=lambda r: (r["source"] or "", r["board_slug"] or "", r["url"]))
@@ -281,6 +321,17 @@ def _add_facts(con: sqlite3.Connection, rows: list[dict]) -> None:
         con.commit()
 
 
+def _add_posted_before(con: sqlite3.Connection, rows: list[dict]) -> None:
+    """Optional table, like job_facts: for jobs whose posting date is unknown (posted_at is
+    NULL) but which were certainly posted at or before this time. Readers may ignore it."""
+    data = [(r["url"], r["posted_before"]) for r in rows
+            if r.get("posted_before") and r.get("posted_at") is None]
+    if data:
+        con.execute("CREATE TABLE job_posted_before(url TEXT PRIMARY KEY, posted_before INTEGER) WITHOUT ROWID")
+        con.executemany("INSERT INTO job_posted_before VALUES (?, ?)", data)
+        con.commit()
+
+
 def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:
     path.unlink(missing_ok=True)
     con = sqlite3.connect(path)
@@ -297,6 +348,7 @@ def build_sqlite(rows: list[dict], path: Path, built_at: str) -> None:
                         [("schema", str(SCHEMA_VERSION)), ("built_at", built_at), ("rows", str(len(rows)))])
         con.commit()
         _add_facts(con, rows)
+        _add_posted_before(con, rows)
         con.execute("VACUUM")
     finally:
         con.close()

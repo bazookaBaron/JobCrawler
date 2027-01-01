@@ -53,6 +53,13 @@ def _parse_relative_raw(raw: str, now: datetime) -> datetime | None:
     return now - _UNIT[m.group("u").lower()] * int(m.group("n"))
 
 
+def only_at_least(raw: str | None) -> bool:
+    """True for "30+ days ago": the source gives a lower limit, not a date. parse_posted_at
+    still returns a day for the age window; that day must not be shown as the posting date."""
+    m = _REL_RE.fullmatch((raw or "").strip())
+    return bool(m and m.group("plus"))
+
+
 def parse_posted_at(raw: str | None) -> datetime | None:
     if not raw or not raw.strip():
         return None

@@ -260,6 +260,7 @@ class Row:
     posted: int | None
     first_seen: int
     last_seen: int
+    posted_before: int | None = None  # date unknown, but certainly not later than this
     field: str | None = None
     role: str | None = None
     level: str | None = None
@@ -272,7 +273,17 @@ class Row:
 
     @property
     def when(self) -> int:
-        return self.posted if self.posted is not None else self.first_seen
+        if self.posted is not None:
+            return self.posted
+        return min(self.first_seen, self.posted_before or self.first_seen)
+
+    @property
+    def filter_time(self) -> int:
+        """For the "posted in the last N days" filter. 0 = unknown, so in none of them:
+        the job was already open when we first read its board."""
+        if self.posted is None and self.posted_before and self.posted_before >= self.first_seen:
+            return 0
+        return self.when
 
 
 def key_of(url: str) -> str:
@@ -364,6 +375,14 @@ def read_rows(index: Path, extras: dict[str, dict], previous: dict[str, dict]) -
         ).fetchone()[0]
         select = "f.data" if has_facts else "NULL"
         join = "LEFT JOIN job_facts f ON f.url = j.url" if has_facts else ""
+        has_before = con.execute(
+            "SELECT count(*) FROM sqlite_master WHERE name = 'job_posted_before'"
+        ).fetchone()[0]
+        before = (
+            dict(con.execute("SELECT url, posted_before FROM job_posted_before"))
+            if has_before
+            else {}
+        )
         rows: list[Row] = []
         seen: dict[str, str] = {}
         for (
@@ -392,6 +411,7 @@ def read_rows(index: Path, extras: dict[str, dict], previous: dict[str, dict]) -
                 _row(key, url, title, slug, company, location, region, source, posted, first, last,
                      _facts(facts), extras.get(url), previous.get(key), built)
             )  # fmt: skip
+            rows[-1].posted_before = before.get(url) if rows[-1].posted is None else None
         return rows
     finally:
         con.close()
@@ -468,7 +488,7 @@ def hide_duplicates(rows: list[Row]) -> list[Row]:
         first = kept.setdefault(_same(r), r)
         if first is not r:
             first.also.append(r.key)
-    return sorted(kept.values(), key=lambda r: (-r.when, r.key))
+    return sorted(kept.values(), key=lambda r: (not r.filter_time, -r.when, r.key))
 
 
 # --- the file ---------------------------------------------------------------------------------
@@ -478,7 +498,8 @@ CREATE TABLE jobs(
   id INTEGER PRIMARY KEY, key TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
   company TEXT, company_slug TEXT, location TEXT, locations TEXT, city TEXT, country TEXT NOT NULL,
   source TEXT, pay TEXT, years REAL, skills TEXT, posted INTEGER,
-  first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, also_n INTEGER NOT NULL DEFAULT 0);
+  first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, also_n INTEGER NOT NULL DEFAULT 0,
+  posted_before INTEGER);
 CREATE TABLE facet(
   id INTEGER PRIMARY KEY, country INTEGER NOT NULL, region INTEGER NOT NULL, field INTEGER NOT NULL,
   role INTEGER NOT NULL, mode INTEGER NOT NULL, type INTEGER NOT NULL, level INTEGER NOT NULL,
@@ -688,18 +709,19 @@ def build_file(rows: list[Row], path: Path, meta: dict[str, str]) -> dict:
                 number["field"].get(r.field, 0), number["role"].get(r.role, 0),
                 number["mode"].get(r.mode, 0), number["type"].get(r.type, 0),
                 number["level"].get(r.level, 0), cities.get(_city_slug(place), label),
-                companies.get(r.company_slug, r.company), r.when, int(r.pay is not None),
+                companies.get(r.company_slug, r.company), r.filter_time, int(r.pay is not None),
                 sources.get(r.source),
                 number["job_group"].get(labels.group_of(r.title, r.field), 0),
             )  # fmt: skip
 
         con.executemany(
-            f"INSERT INTO jobs VALUES ({','.join('?' * 18)})",
+            f"INSERT INTO jobs VALUES ({','.join('?' * 19)})",
             (
                 (i, r.key, r.url, r.title, r.company, r.company_slug, r.location,
                  _places_json(r.places),
                  r.place.city, r.place.country or "EU", r.source, r.pay, r.years,
-                 ", ".join(r.skills) or None, r.posted, r.first_seen, r.last_seen, len(r.also))
+                 ", ".join(r.skills) or None, r.posted, r.first_seen, r.last_seen, len(r.also),
+                 r.posted_before)
                 for i, r in enumerate(rows, 1)
             ),
         )  # fmt: skip
