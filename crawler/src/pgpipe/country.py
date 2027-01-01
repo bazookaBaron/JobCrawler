@@ -75,9 +75,15 @@ _INDIA_CITIES = (
     "trichy", "tiruchirappalli", "vijayawada", "warangal", "rajkot", "kanpur", "varanasi", "patna",
     "ranchi", "bhubaneswar", "raipur", "guwahati", "dehradun", "mohali", "ludhiana", "faridabad",
     "ghaziabad", "gandhinagar", "kozhikode", "puducherry", "manesar", "goa",
+    "jamshedpur", "jamnagar", "hosur", "vapi", "silvassa", "baddi", "kolhapur", "solapur", "amritsar",
+    "jalandhar", "udaipur", "jodhpur", "ajmer", "prayagraj", "allahabad", "agra", "meerut", "gwalior",
+    "jabalpur", "bhilai", "bilaspur", "cuttack", "rourkela", "dhanbad", "siliguri", "durgapur",
+    "muzaffarpur", "anantapur", "tirupati", "tirupur", "vellore", "erode", "guntur", "nellore",
+    "kakinada", "rajahmundry", "thrissur", "panipat", "sonipat", "panchkula", "zirakpur", "bharuch",
+    "ankleshwar", "panaji", "sriperumbudur", "oragadam", "sambhajinagar",
 )
 # The same name is a city elsewhere too: ignored when one of these words is present.
-_INDIA_HOMONYMS = {"hyderabad": ("pakistan", "sindh", "pk"), "kochi": ("japan", "jp")}
+_INDIA_HOMONYMS = {"agra": ("ks", "kansas"), "hyderabad": ("pakistan", "sindh", "pk"), "kochi": ("japan", "jp")}
 
 _INDIA_MARKERS = (
     "india", "remote - in", "remote (in)", "remote, india", "remote - india",
@@ -228,6 +234,8 @@ def _us_state_abbrs(blob: str) -> set[str]:
 
 
 def _is_india(blob: str) -> bool:
+    if blob == "in":            # a feed that gives the country code alone, next to "US", "GB", "PL"
+        return True
     for city in _INDIA_CITIES:
         if _has_word(blob, city) and not any(_has_word(blob, w) for w in _INDIA_HOMONYMS.get(city, ())):
             return True
@@ -268,7 +276,7 @@ def _cc_zip_verdict(blob: str) -> str | None:
         return None
     cc, zipc = m.group(1).upper(), m.group(2).strip()
     if cc == "IN":
-        return "IN" if re.fullmatch(r"\d{6}", zipc) else ("US" if _ZIP5_RE.match(zipc) else "other")
+        return "IN" if re.fullmatch(r"\d{3} ?\d{3}", zipc) else ("US" if _ZIP5_RE.match(zipc) else "other")
     if cc in ("DE", "MT"):
         # ZIP+4 is US-only; Malta postcodes are "ABC 1234", so 5 digits after MT
         # is Montana. DE + 5 digits is a German PLZ (Delaware loses the tie).

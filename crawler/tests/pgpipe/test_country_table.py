@@ -17,7 +17,7 @@ TABLE: dict[str, tuple[str, ...]] = {
         "Boston, MA", "Springfield, IL", "Remote, NY", "Dallas, TX 75201", "Dallas, US, 75201",
         "New York, New York, United States", "Washington, D.C.", "Los Angeles, CA, Mexico City, Mexico",
         "Naples, FL", "Athens, GA", "Bremen, GA", "Seattle_WA", "Helena, MT, 59601",
-        "Dallas/Fort Worth", "Remote, IN", "Columbus, IN, 47201", "Valencia, CA",
+        "Dallas/Fort Worth", "Agra, KS", "Gary, IN, 46402", "Remote, IN", "Columbus, IN, 47201", "Valencia, CA",
         "47 New Scotland Avenue Albany, NY", "47 New Scotland Ave, Albany, NY 12208", "Holland, MI",
         "Holland Hospital, Holland, MI", "New Holland, PA", "Poland, OH", "Malta, NY", "North Wales, PA",
     ),
@@ -26,7 +26,7 @@ TABLE: dict[str, tuple[str, ...]] = {
         "Hubballi, Karnataka", "India, Bengaluru", "Hyderabad", "Hyderabad, TS", "Hyderabad, Telangana, India",
         "Chennai, TN", "Chennai, TN, IN", "Salem, TN, IN", "Remote - India", "Remote - IN", "Kochi, Kerala",
         "Pune, India or London, UK", "Mumbai | New York", "Nashik, MH", "Pune, MH, IN, 411001",
-        "Gurgaon, HR", "Bengaluru or Singapore", "IND - Remote",
+        "Gurgaon, HR", "Bengaluru or Singapore", "IND - Remote", "IN", "Jamnagar", "Ulsoor, IN, 560 008",
     ),
     "EU": (
         "Munich, DE", "Berlin, DE", "Frankfurt am Main, HE, DE", "Walldorf, DE, 69190", "Lyon, FR", "London",
