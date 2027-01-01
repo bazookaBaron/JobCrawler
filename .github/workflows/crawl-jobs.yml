@@ -74,6 +74,9 @@ env:
   COUNTRY_TARGETS: ${{ vars.COUNTRY_TARGETS || 'US=4000,IN=4000,EU=2000' }}
   COUNTRY_CEILINGS: ${{ vars.COUNTRY_CEILINGS || 'US=6000,IN=6000,EU=3000' }}
   MAX_POSTING_AGE_DAYS: "15"
+  # Website index only: India jobs still open on the employer's own site stay listed up to
+  # 60 days. Postgres (tech pool) keeps 15 for every country.
+  INDEX_AGE_DAYS: ${{ vars.INDEX_AGE_DAYS || 'IN=60' }}
   # A row is deleted 3 days after a crawl last saw it.
   RETAIN_DAYS: "3"
   PGPIPE_CLOSE_AFTER_DAYS: "2"
