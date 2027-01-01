@@ -75,9 +75,15 @@ _INDIA_CITIES = (
     "trichy", "tiruchirappalli", "vijayawada", "warangal", "rajkot", "kanpur", "varanasi", "patna",
     "ranchi", "bhubaneswar", "raipur", "guwahati", "dehradun", "mohali", "ludhiana", "faridabad",
     "ghaziabad", "gandhinagar", "kozhikode", "puducherry", "manesar", "goa",
+    "jamshedpur", "jamnagar", "hosur", "vapi", "silvassa", "baddi", "kolhapur", "solapur", "amritsar",
+    "jalandhar", "udaipur", "jodhpur", "ajmer", "prayagraj", "allahabad", "agra", "meerut", "gwalior",
+    "jabalpur", "bhilai", "bilaspur", "cuttack", "rourkela", "dhanbad", "siliguri", "durgapur",
+    "muzaffarpur", "anantapur", "tirupati", "tirupur", "vellore", "erode", "guntur", "nellore",
+    "kakinada", "rajahmundry", "thrissur", "panipat", "sonipat", "panchkula", "zirakpur", "bharuch",
+    "ankleshwar", "panaji", "sriperumbudur", "oragadam", "sambhajinagar",
 )
 # The same name is a city elsewhere too: ignored when one of these words is present.
-_INDIA_HOMONYMS = {"hyderabad": ("pakistan", "sindh", "pk"), "kochi": ("japan", "jp")}
+_INDIA_HOMONYMS = {"agra": ("ks", "kansas"), "hyderabad": ("pakistan", "sindh", "pk"), "kochi": ("japan", "jp")}
 
 _INDIA_MARKERS = (
     "india", "remote - in", "remote (in)", "remote, india", "remote - india",
@@ -228,6 +234,8 @@ def _us_state_abbrs(blob: str) -> set[str]:
 
 
 def _is_india(blob: str) -> bool:
+    if blob == "in":            # a feed that gives the country code alone, next to "US", "GB", "PL"
+        return True
     for city in _INDIA_CITIES:
         if _has_word(blob, city) and not any(_has_word(blob, w) for w in _INDIA_HOMONYMS.get(city, ())):
             return True
@@ -258,7 +266,7 @@ def _has_us_city(blob: str) -> bool:
 
 # SuccessFactors / iCIMS-style "City, CC, 12345": the 2-letter token before the
 # postal code is a COUNTRY code (ISO), not a state.
-_CC_ZIP_RE = re.compile(r",\s*([a-z]{2})\s*,\s*([a-z0-9][a-z0-9 -]{2,9})$")
+_CC_ZIP_RE = re.compile(r",\s*([a-z]{2})\s*,\s*((?=[^,]*\d)[a-z0-9][a-z0-9 -]{2,9})$")
 _ZIP5_RE = re.compile(r"^\d{5}(-\d{4})?$")
 
 
@@ -268,7 +276,7 @@ def _cc_zip_verdict(blob: str) -> str | None:
         return None
     cc, zipc = m.group(1).upper(), m.group(2).strip()
     if cc == "IN":
-        return "IN" if re.fullmatch(r"\d{6}", zipc) else ("US" if _ZIP5_RE.match(zipc) else "other")
+        return "IN" if re.fullmatch(r"\d{3} ?\d{3}", zipc) else ("US" if _ZIP5_RE.match(zipc) else "other")
     if cc in ("DE", "MT"):
         # ZIP+4 is US-only; Malta postcodes are "ABC 1234", so 5 digits after MT
         # is Montana. DE + 5 digits is a German PLZ (Delaware loses the tie).
@@ -280,6 +288,31 @@ def _cc_zip_verdict(blob: str) -> str | None:
     if cc in _US_STATE_ABBRS and not _ZIP5_RE.match(zipc):
         return "other"                      # state-looking code with a foreign postal format
     return None
+
+
+# US towns named after a European country, trusted only with these state codes. Other
+# codes stay European: MI is also Milan, CT Catalonia, NH Noord-Holland, VA Varese.
+_US_TOWN_STATES: dict[str, frozenset[str]] = {
+    "holland": frozenset({"MI", "OH", "PA", "NY", "TX"}), "poland": frozenset({"OH", "ME", "NY"}),
+    "malta": frozenset({"NY", "OH"}), "north wales": frozenset({"PA"}),
+}
+_US_TAIL_RE = re.compile(r",\s*([a-z]{2})(?:[\s,]+\d{5}(?:-\d{4})?)?$")
+# "New Scotland Avenue", "12 England Street": a street or town name, not the country
+_STREET = r"(?:avenue|ave|street|st|road|rd|drive|dr|boulevard|blvd|lane|ln|parkway|pkwy|highway|hwy)"
+_CA_LEAD_RE = re.compile(r"^(?:ca|can)\s*[-,]\s*.*,\s*(?:ab|bc|mb|nb|nl|ns|on|pe|qc|sk)$")
+
+
+def _us_despite_eu_word(blob: str) -> bool:
+    """The text ends in a US state and its European country word is part of a name."""
+    m = _US_TAIL_RE.search(blob)
+    if not m or m.group(1).upper() not in _US_STATE_ABBRS:
+        return False
+    state = m.group(1).upper()
+    if any(state in states and _has_word(blob, town) for town, states in _US_TOWN_STATES.items()):
+        return True
+    words = [w for w in _EU_COUNTRIES if _has_word(blob, w)]
+    return bool(words) and all(
+        re.search(rf"\bnew {re.escape(w)}\b|\b{re.escape(w)}\s+{_STREET}\b", blob) for w in words)
 
 
 def _classify_one(blob: str) -> str:
@@ -306,9 +339,13 @@ def _classify_one(blob: str) -> str:
     if us_city and states - {"DE", "MT", "IN"}:
         return "US"
 
+    if _CA_LEAD_RE.search(blob):            # "CA-Colonsay, SK": Saskatchewan, not Slovakia
+        return "other"
     verdict = _cc_zip_verdict(blob)
     if verdict is not None:
         return verdict
+    if _us_despite_eu_word(blob):
+        return "US"
     for word in _EU_COUNTRIES:
         if _has_word(blob, word):
             return "EU"

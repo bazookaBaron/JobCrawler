@@ -113,6 +113,23 @@ async def test_crawl_board_indexes_all_roles_and_leaves_postgres_unchanged(monke
     assert writer.summary() == {"jobs": 3, "boards": 1, "errors": 0}
 
 
+async def test_index_keeps_an_older_india_job_that_postgres_does_not(monkeypatch, tmp_path):
+    old = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat()
+    ancient = (datetime.now(timezone.utc) - timedelta(days=70)).isoformat()
+    jobs = [_job(1, "Software Engineer", "Pune, India", old), _job(2, "Software Engineer", posted=old),
+            _job(3, "Software Engineer", "Pune, India", ancient)]
+    before = ingest.settings.index_age_by_country
+    object.__setattr__(ingest.settings, "index_age_by_country", {"IN": 60})
+    try:
+        writer = ji.IndexWriter(tmp_path / "s.jsonl.gz")
+        _out, calls = await _crawl(monkeypatch, jobs, writer)
+        writer.close()
+    finally:
+        object.__setattr__(ingest.settings, "index_age_by_country", before)
+    assert [x["url"] for x in ji.read_shard(writer.path) if "url" in x] == ["https://x.example/1"]
+    assert not [rows for kind, _sql, rows in calls if kind == "executemany" and rows]
+
+
 async def test_zero_job_gone_and_truncated_boards_are_recorded(monkeypatch, tmp_path):
     writer = ji.IndexWriter(tmp_path / "s.jsonl.gz")
     await _crawl(monkeypatch, [], writer)

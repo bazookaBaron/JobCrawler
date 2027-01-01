@@ -15,6 +15,11 @@ the job index keeps. board["full_list"] = True (the market report, which counts 
 open job) reads on to the end instead.
 A list cut short (page cap, time budget, or an error after the first page) is
 returned as a truncated MonitorResult, so nothing treats it as the whole board.
+
+India pass (settings.workday_country_pass): the first answer also lists the site's
+location filter with a count per place. When it names India, the India jobs are asked
+for on their own first, back to settings.index_age_days("IN"). Otherwise they are the
+ones lost when a global list hits the page cap or its newest page is all too old.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ import structlog
 
 from src.core.monitors import DiscoveredJob
 from src.pgpipe.config import settings
+from src.pgpipe.country import classify_country
 from src.shared.truncation import truncated_rich_result
 
 log = structlog.get_logger()
@@ -187,6 +193,73 @@ def _parse_posting(posting: dict, tenant: str, dc: str, site: str) -> Discovered
     )
 
 
+_COUNTRY_NAMES = {"IN": "india"}
+
+
+def country_facet(facets: list | None, code: str) -> dict[str, list[str]] | None:
+    """The `appliedFacets` value that limits the list to one country, read from the
+    `facets` tree of a Workday answer; None when the site names no such place. An entry
+    for the country itself wins, otherwise every place we recognise in that country."""
+    exact: dict[str, tuple[int, list[str]]] = {}
+    places: dict[str, tuple[int, list[str]]] = {}
+
+    def walk(nodes: list, param: str | None) -> None:
+        for n in nodes or []:
+            if not isinstance(n, dict):
+                continue
+            here = n.get("facetParameter") or param
+            if n.get("values"):
+                walk(n["values"], here)
+            text, ident = str(n.get("descriptor") or ""), n.get("id")
+            if not ident or not here or not re.search(r"location|country", here, re.I):
+                continue
+            into = exact if text.strip().lower() == _COUNTRY_NAMES.get(code) else places
+            if into is exact or classify_country(text, [text]) == code:
+                count, ids = into.get(here, (0, []))
+                into[here] = (count + int(n.get("count") or 0), [*ids, str(ident)])
+
+    walk(facets or [], None)
+    for found in (exact, places):
+        if found:
+            param, (_, ids) = max(found.items(), key=lambda kv: kv[1][0])
+            return {param: ids[:100]}
+    return None
+
+
+async def _country_pass(client, api: str, headers: dict, facet: dict, code: str, parse, deadline: float):
+    """Every in-window job of one country. Returns (jobs, why the list was cut or None)."""
+    from src.pgpipe.monitors_country import in_country
+
+    loop = asyncio.get_running_loop()
+    window = settings.index_age_days(code)
+    out: list[DiscoveredJob] = []
+    total = None
+    for page in range(_MAX_PAGES):
+        offset = page * _PAGE
+        try:
+            resp = await asyncio.wait_for(
+                _post(client, api, {"limit": _PAGE, "offset": offset, "searchText": "",
+                                    "appliedFacets": facet}, headers),
+                timeout=max(deadline - loop.time(), 0.001))
+            resp.raise_for_status()
+            data = resp.json()
+        except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+            return out, f"{code} page {page}: {type(exc).__name__}"
+        total = int(data.get("total") or 0) if total is None else total
+        postings = data.get("jobPostings") or []
+        for p in postings:
+            job = parse(p)
+            if job:
+                job.locations = in_country(job.locations or [], code)
+                out.append(job)
+        ages = [_age_days(p.get("postedOn")) for p in postings]
+        if offset + _PAGE >= total or (ages and all(a is not None and a > window for a in ages)):
+            return out, None
+        if len(postings) < _PAGE:
+            return out, f"{code} short page before the end"
+    return out, f"{code} page cap"
+
+
 async def discover_workday(board: dict, client: httpx.AsyncClient):
     """list[DiscoveredJob], or a truncated MonitorResult when the list was cut short."""
     tenant, dc, site = _cfg(board)
@@ -202,6 +275,7 @@ async def discover_workday(board: dict, client: httpx.AsyncClient):
     deadline = loop.time() + max(settings.workday_board_timeout_seconds - 45.0, 1.0)
     cut: str | None = None
     full = bool(board.get("full_list"))
+    capped: list[str] = []
     max_pages = _MAX_PAGES if full else max(1, min(_MAX_PAGES, settings.workday_max_pages))
     for page in range(max_pages):
         offset = page * _PAGE
@@ -225,6 +299,19 @@ async def discover_workday(board: dict, client: httpx.AsyncClient):
             break
         if total is None:
             total = int(data.get("total") or 0)
+            for code in () if full or total <= _PAGE else settings.workday_country_pass:
+                facet = country_facet(data.get("facets"), code)
+                if facet is None:
+                    continue
+                # At most half the time: the rest of the world still needs its turn.
+                rows, why = await _country_pass(
+                    client, api, headers, facet, code, lambda p: _parse_posting(p, tenant, dc, site),
+                    loop.time() + (deadline - loop.time()) / 2)
+                capped += [why] if why else []
+                for job in rows:
+                    if job.url not in seen:
+                        seen.add(job.url)
+                        out.append(job)
         postings = data.get("jobPostings") or []
         if not postings:
             cut = "empty page before the end" if offset < total else None
@@ -248,5 +335,6 @@ async def discover_workday(board: dict, client: httpx.AsyncClient):
     else:
         if max_pages * _PAGE < (total or 0):
             cut = "page cap"
+    cut = cut or (capped[0] if capped else None)
     log.info("workday.discovered", board=board.get("board_slug"), total=total, kept=len(out), cut=cut)
     return truncated_rich_result(out) if cut else out

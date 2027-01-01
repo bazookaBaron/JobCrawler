@@ -18,6 +18,7 @@ from src.pgpipe.config import settings
 from src.pgpipe.country import classify_country
 from src.pgpipe.dbguard import SizeGuard
 from src.pgpipe.job_index import IndexWriter
+from src.pgpipe.monitors_country import discover_country, reads as reads_country
 from src.pgpipe.monitors_icims import discover_icims
 from src.pgpipe.monitors_workable import discover_workable
 from src.pgpipe.monitors_workday import discover_workday
@@ -198,6 +199,13 @@ async def _discover(monitor_type: str, board_dict: dict, http: httpx.AsyncClient
     # jobseek's workable monitor is URL-only; use the one-call widget API.
     if monitor_type == "workable":
         return await discover_workable(board_dict, http)
+    # Boards limited to one country ({"country": "IN"}): ask the site for that country only.
+    if reads_country(monitor_type, board_dict):
+        return await discover_country(monitor_type, board_dict, http)
+    # Rows added by hand as 'successfactors': the same public feed the rss preset reads.
+    if monitor_type == "successfactors":
+        md = {"preset": "successfactors", **(board_dict.get("metadata") or {})}
+        return await get_discoverer("rss")({**board_dict, "metadata": md}, http)
     return await get_discoverer(monitor_type)(board_dict, http)
 
 
@@ -268,13 +276,16 @@ async def crawl_board(
     if mix is not None:
         await mix.refresh()
     # Skip postings whose real posting date is older than the window; keep undated.
-    oldest = datetime.now(timezone.utc) - timedelta(days=settings.max_posting_age_days)
+    # The index may keep a country longer than the Postgres pool (settings.index_age_days).
+    now = datetime.now(timezone.utc)
+    oldest = now - timedelta(days=settings.max_posting_age_days)
     facts: dict[str, dict] = {}
     for j in jobs:
         rec = _to_record(board["company_slug"], board["board_slug"], source, j)
         if rec is None:
             continue
-        if rec[15] is not None and _aware(rec[15]) < oldest:  # rec[15]=posted_at
+        posted = _aware(rec[15]) if rec[15] is not None else None  # rec[15]=posted_at
+        if posted is not None and posted < now - timedelta(days=settings.index_age_days(rec[14])):
             continue
         if not keep_country(rec[14]):  # rec[14]=country; US/IN/EU only ('other' dropped)
             dropped_country += 1
@@ -283,6 +294,8 @@ async def crawl_board(
         if facts_of is not None:
             with suppress(Exception):  # a job that cannot be read simply has no facts
                 facts[rec[4]] = facts_of(j, rec[14])  # rec[4]=url
+        if posted is not None and posted < oldest:  # index only, too old for the pool
+            continue
         if not keep_role(rec[16]):  # rec[16]=role_family; tech only by default
             dropped += 1
             continue

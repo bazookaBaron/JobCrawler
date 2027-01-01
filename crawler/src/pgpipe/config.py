@@ -96,6 +96,11 @@ class Settings:
     # 429 back-off, so one board legitimately takes minutes: own, larger budget.
     workday_board_timeout_seconds: float = _float("PGPIPE_WORKDAY_BOARD_TIMEOUT", 600.0)
 
+    # Employers with thousands of jobs read over many pages or one very large feed
+    # (Amazon, JPMorgan, EY, the one-country readers): 90 s threw their whole list away.
+    slow_monitor_types: tuple[str, ...] = ("amazon", "oracle_hcm", "eightfold", "phenom", "rss")
+    slow_board_timeout_seconds: float = _float("PGPIPE_SLOW_BOARD_TIMEOUT", 300.0)
+
     # Reset 'claimed' queue rows older than this at the start of each run.
     reclaim_after_minutes: int = _int("PGPIPE_RECLAIM_AFTER_MIN", 30)
 
@@ -132,6 +137,10 @@ class Settings:
     max_posting_age_days: int = int(
         os.environ.get("MAX_POSTING_AGE_DAYS") or os.environ.get("PGPIPE_MAX_POSTING_AGE_DAYS") or 15
     )
+    # The all-roles index (what the website lists) may keep a country's postings longer:
+    # "IN=60". The crawl sees every one of them open on the employer's own site that day.
+    # Postgres (the tech pool) always keeps max_posting_age_days. Env: INDEX_AGE_DAYS.
+    index_age_by_country: dict = None  # type: ignore[assignment]  # set in __post_init__
 
     # Location gate at ingest: only postings classified into these countries
     # (src/pgpipe/country.py: US | IN | EU) are stored. Unclassifiable /
@@ -159,6 +168,7 @@ class Settings:
     country_ceilings: dict = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "index_age_by_country", _country_map("INDEX_AGE_DAYS", ""))
         targets = _country_map("COUNTRY_TARGETS", "US=4000,IN=4000,EU=2000")
         ceilings = _country_map("COUNTRY_CEILINGS", "US=6000,IN=6000,EU=3000")
         object.__setattr__(self, "country_targets", targets)
@@ -193,9 +203,21 @@ class Settings:
 
     worker_id: str = os.environ.get("PGPIPE_WORKER_ID", "").strip() or f"gha-{os.getpid()}"
 
+    # Countries a Workday board is asked for on its own, through the site's location
+    # filter, so a large global board cannot push them past the page cap. Empty = off.
+    workday_country_pass: tuple[str, ...] = tuple(
+        c.upper() for c in _csv_lower("PGPIPE_WORKDAY_COUNTRY_PASS", "in") if c.upper() in KNOWN_COUNTRIES
+    )
+
+    def index_age_days(self, country: str | None) -> int:
+        """Days an open posting stays in the all-roles index; never below the pool's window."""
+        return max(self.max_posting_age_days, self.index_age_by_country.get(country or "", 0))
+
     def board_timeout_for(self, monitor_type: str | None) -> float:
         if monitor_type == "workday":
             return max(self.board_timeout_seconds, self.workday_board_timeout_seconds)
+        if monitor_type in self.slow_monitor_types:
+            return max(self.board_timeout_seconds, self.slow_board_timeout_seconds)
         return self.board_timeout_seconds
 
     def validated_schema(self) -> str:
