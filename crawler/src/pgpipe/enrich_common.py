@@ -156,7 +156,7 @@ def yoe_band(text: str) -> str | None:
 # ---------------------------------------------------------------- pay
 _SYM = {"$": "USD", "us$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP",
         "₹": "INR", "inr": "INR", "rs": "INR", "rs.": "INR", "chf": "CHF", "sek": "SEK", "nok": "NOK",
-        "dkk": "DKK", "pln": "PLN", "czk": "CZK", "ron": "RON",
+        "dkk": "DKK", "pln": "PLN", "zł": "PLN", "czk": "CZK", "ron": "RON",
         "ca$": "CAD", "c$": "CAD", "cad": "CAD", "a$": "AUD", "au$": "AUD", "aud": "AUD",
         "s$": "SGD", "sgd": "SGD", "nz$": "NZD", "hk$": "HKD", "mx$": "MXN", "r$": "BRL"}
 _EU_CUR = {"EUR", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "RON"}
@@ -166,10 +166,10 @@ def currency_country(cur: str) -> str | None:
     return "US" if cur == "USD" else "IN" if cur == "INR" else "EU" if cur in _EU_CUR else None
 
 
-_CUR = r"(?:(?<![A-Za-z])(?:US\$|CA\$|C\$|AU\$|A\$|S\$|NZ\$|HK\$|MX\$|R\$|USD|EUR|GBP|INR|CHF|SEK|NOK|DKK|PLN|CZK|RON|CAD|AUD|SGD|Rs\.?)|[$€£₹])"
+_CUR = r"(?:(?<![A-Za-z])(?:US\$|CA\$|C\$|AU\$|A\$|S\$|NZ\$|HK\$|MX\$|R\$|USD|EUR|GBP|INR|CHF|SEK|NOK|DKK|PLN|zł|CZK|RON|CAD|AUD|SGD|Rs\.?)|[$€£₹])"
 _NUM = r"\d{1,3}(?:[,. ]\d{2,3})*(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?"
 _UNIT = r"(?:\s?(?:k|K|M|LPA|lpa|lakhs?|lacs?|L|crores?|Cr)(?![A-Za-z]))"
-_CODE = r"(?:\s?(?:USD|EUR|GBP|INR|CHF|SEK|NOK|DKK|PLN|CZK|RON|CAD|AUD|SGD|€|£)(?![A-Za-z]))"
+_CODE = r"(?:\s?(?:USD|EUR|GBP|INR|CHF|SEK|NOK|DKK|PLN|zł|CZK|RON|CAD|AUD|SGD|€|£|₹)(?![A-Za-z]))"
 _RANGE = re.compile(
     rf"(?P<c1>{_CUR})?\s?(?P<n1>{_NUM})(?P<u1>{_UNIT})?(?P<k1>{_CODE})?"
     rf"(?:\s?(?:/|per\s)\s?(?:year|yr|annum|hour|hr|month))?"
@@ -181,9 +181,28 @@ _PAY_CTX = re.compile(
     r"hourly|/\s?(hr|hour|yr|year|month)|p\.a\.|\bLPA\b|gross|remuneration|gehalt|brutto|salaire|salario|\brange\b|earn", re.I)
 _BAD_BEFORE = re.compile(
     r"401\s?\(?k|funding|raised|revenue|\bARR\b|valuation|series [a-h]\b|bonus of|sign[- ]?on|referral|equity|stock|"
-    r"\bRSU|budget|allowance|reimburs|assets|portfolio|deals?\b|quota|contracts?\s+(of|worth)|saving|market", re.I)
+    r"\bRSU|budget|allowance|reimburs|assets|portfolio|deals?\b|quota|contracts?\s+(of|worth)|saving|market|insur\w*|coverage|mediclaim", re.I)
 _BAD_AFTER = re.compile(
-    r"^\W{0,3}(\w+\s){0,2}(in )?(funding|revenue|ARR|valuation|bonus|sign|equity|stock|RSU|budget|allowance|stipend for|401|assets|million|billion|customers|users|employees|deal)", re.I)
+    r"^\W{0,3}(\w+\s){0,2}(in )?(funding|revenue|ARR|valuation|bonus|sign|equity|stock|RSU|budget|allowance|stipend for|401|assets|million|billion|customers|users|employees|deal|insurance|coverage|medical|health|accident|top-?up)", re.I)
+# "$180,000 - $230,000 + equity + benefits": the extra comes on top, the figure itself is pay
+_ADDED_ON = re.compile(r"^[\s).,;*]*(\+|&|•|/|plus\b|and\b|with\b|in addition|as well as)", re.I)
+
+
+_SINGLE = re.compile(rf"(?<![\d.,])(?P<c>{_CUR})?\s?(?P<n>{_NUM})(?P<u>{_UNIT})?(?P<k>{_CODE})?")
+_LABEL = (r"(?:(?:base|annual|yearly|monthly|starting|fixed|gross|cash|full[- ]time|estimated|anticipated|hourly)\s+)*"
+          r"(?:salary|pay|pay rate|wage|compensation|CTC|remuneration|package|gehalt|salaire)")
+_LABEL_BEFORE = re.compile(
+    rf"\b{_LABEL}\b(?:\s*\([^)]{{0,30}}\))?(?:\s+(?:for|of|at)\s+(?:this|the|our|commencement)[\w ]{{0,40}}?)?"
+    rf"\s*(?::|-|–|—|=|\bis\b|\bof\b)?\s*(?:approximately|approx\.?|around|about|~)?\s*$", re.I)
+_LABEL_AFTER = re.compile(
+    r"^\W{0,2}(?:USD |EUR |GBP |INR )?(?:per year |annually |annual |yearly |gross )?(?:base\s+(?:salary|pay)|annual salary|salary)\b", re.I)
+_CTC_BEFORE = re.compile(r"\b(?:CTC|salary|in[- ]hand)\s*(?:range)?\s*(?::|-|–)\s*$", re.I)
+_LIMIT_BEFORE = re.compile(r"\b(?:up to|upto|from|starting at|starts? at|minimum|at least|over|above|more than|max\w*|under|below|as low as)\W*$", re.I)
+_NOT_BASE = re.compile(r"\b(?:OTE|on[- ]target|total|variable|commission|incentive|average|client|hours?)\b", re.I)
+
+
+def _not_pay_after(after: str) -> bool:
+    return bool(_BAD_AFTER.search(after.split("\n")[0])) and not _ADDED_ON.match(after)
 
 
 def parse_number(s: str) -> float:
@@ -243,15 +262,17 @@ def pay_from_text(text: str, countries: set[str]) -> list[tuple[str, str, float,
         cur = _SYM.get(raw_cur.lower()) if raw_cur else None
         if not cur and lakh and unit.strip() != "L":
             cur = "INR"
+        before = text[max(0, m.start() - 160): m.start()]
+        if not cur and countries == {"IN"} and _CTC_BEFORE.search(before):
+            cur = "INR"              # "CTC: 25,000 - 30,000 per month" on a job only in India
         if not cur:
             continue
         country = currency_country(cur)
         if country not in countries:
             continue
-        before = text[max(0, m.start() - 160): m.start()]
         after = text[m.end(): m.end() + 60]
         sentence_before = re.split(r"[\n•]|(?<=[a-z])\.\s", before)[-1]
-        if _BAD_BEFORE.search(sentence_before[-60:]) or _BAD_AFTER.search(after.split("\n")[0]):
+        if _BAD_BEFORE.search(sentence_before[-60:]) or _not_pay_after(after):
             continue
         if not (_PAY_CTX.search(before) or _PAY_CTX.search(after[:40]) or lakh and cur == "INR"):
             continue
@@ -269,7 +290,40 @@ def pay_from_text(text: str, countries: set[str]) -> list[tuple[str, str, float,
             out[country] = (country, cur, lo, hi)
         elif old[1] == cur:          # location / level tiers: widen
             out[country] = (country, cur, min(lo, old[2]), max(hi, old[3]))
+    for country, cur, value in _single_pay(text or "", countries):
+        if country not in out:
+            out[country] = (country, cur, value, value)
     return [v for v in out.values() if plausible(v[1], v[2], v[3])]
+
+
+def _single_pay(text: str, countries: set[str]) -> list[tuple[str, str, float]]:
+    """One stated figure ("Base salary: $145,000", "CTC - INR 3.30 LPA"). A floor or a cap
+    ("from", "up to", "$75,000+"), on-target or total figures and stipends are not pay and are left out."""
+    out: dict[str, tuple[str, str, float]] = {}
+    for m in _SINGLE.finditer(text):
+        raw_cur = m["c"] or (m["k"] or "").strip()
+        code = (m["k"] or "").strip()
+        if code and raw_cur == "$":
+            raw_cur = code
+        unit = (m["u"] or "").strip()
+        lpa = unit.lower() == "lpa"
+        cur = _SYM.get(raw_cur.lower()) if raw_cur else None
+        before = re.split(r"[\n•]|(?<=[a-z])\.\s", text[max(0, m.start() - 120): m.start()])[-1]
+        after = text[m.end(): m.end() + 60].split("\n")[0]
+        if not cur and (lpa or countries == {"IN"} and _CTC_BEFORE.search(before)):
+            cur = "INR"
+        country = currency_country(cur) if cur else None
+        if country not in countries or country in out:
+            continue
+        if not (_LABEL_BEFORE.search(before) or _LABEL_AFTER.search(after) or lpa):
+            continue
+        if (_LIMIT_BEFORE.search(before) or _NOT_BASE.search(before[-50:]) or _BAD_BEFORE.search(before[-60:])
+                or re.search(r"\bminimum\b", before[-60:], re.I) or re.match(r"\+|\s?(?:-|–|—|to)\s?[$€£₹\d]|\s?(OTE|on[- ]target|total)\b", after, re.I) or _not_pay_after(after)):
+            continue
+        value = annualise(parse_number(m["n"]) * _mult(unit), _period(after, before))
+        if plausible(cur, value, value):
+            out[country] = (country, cur, value)
+    return list(out.values())
 
 
 def _structured(items, countries: set[str]) -> list[tuple[str, str, float, float]]:

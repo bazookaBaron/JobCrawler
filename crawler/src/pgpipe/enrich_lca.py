@@ -1,7 +1,10 @@
-"""DOL LCA disclosure file -> contact, pay_sample and company_domain (local SQLite).
+"""US Department of Labor disclosure files -> contact, pay_sample and company_domain (local SQLite).
 
-    uv run --no-sync --with python-calamine python -m src.pgpipe.enrich_lca
+    uv run --no-sync --with python-calamine python -m src.pgpipe.enrich_lca --pay-only \\
+        --xlsx LCA_Q1.xlsx LCA_Q2.xlsx LCA_Q3.xlsx LCA_Q4.xlsx PERM_Q4.xlsx --out filings.db
 
+Each LCA file holds one quarter of decisions only, so a full year needs all four. The PERM
+(green card) file covers the whole year; its rows get source 'perm' and give pay, never contacts.
 Prints counts only, never names, emails or phones.
 """
 from __future__ import annotations
@@ -41,6 +44,13 @@ SHARED_WORDS = HR_BOXES | {"immigration", "mobility", "global", "visa", "visas",
                            "services", "compliance", "office", "dept", "contact", "hris",
                            "hrimmigration", "usimmigration", "immigrationteam", "globalmobility"}
 UNIT = {"year": 1, "hour": 2080, "week": 52, "bi-weekly": 26, "month": 12}
+# PERM column -> the LCA column it stands for
+PERM = {"CASE_NUMBER": "CASE_NUMBER", "CASE_STATUS": "CASE_STATUS", "DECISION_DATE": "DECISION_DATE",
+        "EMP_BUSINESS_NAME": "EMPLOYER_NAME", "EMP_TRADE_NAME": "TRADE_NAME_DBA",
+        "EMP_POC_EMAIL": "EMPLOYER_POC_EMAIL", "ATTY_AG_EMAIL": "AGENT_ATTORNEY_EMAIL_ADDRESS",
+        "PWD_SOC_CODE": "SOC_CODE", "PWD_SOC_TITLE": "SOC_TITLE", "JOB_TITLE": "JOB_TITLE",
+        "JOB_OPP_WAGE_FROM": "WAGE_RATE_OF_PAY_FROM", "JOB_OPP_WAGE_TO": "WAGE_RATE_OF_PAY_TO",
+        "JOB_OPP_WAGE_PER": "WAGE_UNIT_OF_PAY", "OTHER_REQ_IS_FULLTIME_EMP": "FULL_TIME_POSITION"}
 LEVELS = {"I": "L1", "II": "L2", "III": "L3", "IV": "L4"}
 
 SCHEMA = """
@@ -237,8 +247,8 @@ def number(v) -> float | None:
 
 
 def pay_of(row) -> tuple[float, float] | None:
-    if text(row.get("CASE_STATUS")).lower() != "certified" \
-            or text(row.get("FULL_TIME_POSITION")).upper() != "Y":
+    if text(row.get("CASE_STATUS")).lower() not in ("certified", "certified-expired") \
+            or text(row.get("FULL_TIME_POSITION")).upper() not in ("Y", "YES"):
         return None
     mult = UNIT.get(text(row.get("WAGE_UNIT_OF_PAY")).lower())
     lo = number(row.get("WAGE_RATE_OF_PAY_FROM"))
@@ -315,7 +325,7 @@ def law_domains_of(rows) -> frozenset[str]:
     return frozenset(d for d, employers in seen.items() if len(employers) >= 4)
 
 
-def process(rows: list[dict], companies):
+def process(rows: list[dict], companies, source: str = "lca"):
     """-> (contacts, pay rows, domains, matches {(employer, dba, domain): (slug, how, city)})."""
     agent_emails = {email_parts(r.get("AGENT_ATTORNEY_EMAIL_ADDRESS"))[0] for r in rows} - {""}
     matcher = Matcher(companies, (norm(r.get("EMPLOYER_NAME")) for r in rows), law_domains_of(rows))
@@ -333,10 +343,10 @@ def process(rows: list[dict], companies):
         if pay:
             pays.append((slug, role_family(r.get("SOC_CODE"), r.get("SOC_TITLE"), r.get("JOB_TITLE")),
                          "US", None, LEVELS.get(text(r.get("PW_WAGE_LEVEL")).upper()), "USD",
-                         pay[0], pay[1], "lca"))
+                         pay[0], pay[1], source))
         if how == "name" and matcher.usable(domain) and label(domain) in core_names(matcher.info[slug][0]):
             domains.add((slug, domain, "lca"))
-        c = contact_of(r, matcher, slug, agent_emails)
+        c = contact_of(r, matcher, slug, agent_emails) if source == "lca" else None
         if c:
             old = contacts.get((slug, c["email"]))
             if not old or (c["seen_at"] or "") > (old["seen_at"] or ""):
@@ -369,30 +379,71 @@ def read_tsv(path):
         return [line.rstrip("\n").split("\t") for line in f if line.strip()]
 
 
+def is_perm(header) -> bool:
+    return "JOB_OPP_WAGE_FROM" in header
+
+
+def unseen(rows: list[dict], seen: set[str]) -> list[dict]:
+    """Rows whose case was not in an earlier file; `seen` is updated."""
+    out = []
+    for r in rows:
+        case = text(r.get("CASE_NUMBER"))
+        if case and case in seen:
+            continue
+        seen.add(case)
+        out.append(r)
+    return out
+
+
+def read_files(paths, companies, read=None):
+    """process() per file (one in memory at a time), each case counted once."""
+    contacts, pays, domains, matches, seen, total = {}, [], set(), {}, set(), 0
+    for path in paths:
+        rows = unseen((read or read_xlsx)(path), seen)
+        total += len(rows)
+        source = "perm" if rows and rows[0].get("PERM") else "lca"
+        c, p, d, m = process(rows, companies, source)
+        for x in c:
+            old = contacts.get((x["company_slug"], x["email"]))
+            if not old or (x["seen_at"] or "") > (old["seen_at"] or ""):
+                contacts[(x["company_slug"], x["email"])] = x
+        pays += p
+        domains |= set(d)
+        matches.update(m)
+    return total, list(contacts.values()), pays, sorted(domains), matches
+
+
 def read_xlsx(path) -> list[dict]:
     from python_calamine import CalamineWorkbook
 
     it = CalamineWorkbook.from_path(path).get_sheet_by_index(0).iter_rows()
-    header = next(it)
+    header = [str(h).strip() for h in next(it)]
+    if is_perm(header):
+        keep = [(i, PERM[h]) for i, h in enumerate(header) if h in PERM]
+        return [{"PERM": True, **{h: r[i] for i, h in keep}} for r in it]
     keep = [(i, h) for i, h in enumerate(header) if h.startswith((
-        "CASE_STATUS", "DECISION_DATE", "JOB_TITLE", "SOC_", "FULL_TIME", "EMPLOYER_",
+        "CASE_NUMBER", "CASE_STATUS", "DECISION_DATE", "JOB_TITLE", "SOC_", "FULL_TIME", "EMPLOYER_",
         "TRADE_NAME", "AGENT_ATTORNEY_EMAIL", "WAGE_", "PW_WAGE_LEVEL"))]
     return [{h: r[i] for i, h in keep} for r in it]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--xlsx", default=XLSX)
+    ap.add_argument("--xlsx", nargs="+", default=[XLSX], help="one or more LCA or PERM files")
     ap.add_argument("--data", default=DATA)
+    ap.add_argument("--companies", help="slug, name, domain per line (default: companies.tsv in --data)")
+    ap.add_argument("--out", help="SQLite file to write (default: lca.db in --data)")
+    ap.add_argument("--pay-only", action="store_true", help="store no contacts")
     a = ap.parse_args(argv)
     started = time.time()
-    companies = [r[:3] for r in read_tsv(a.data + "/companies.tsv") if len(r) >= 3]
+    companies = [r[:3] for r in read_tsv(a.companies or a.data + "/companies.tsv") if len(r) >= 3]
     boards = {r[0] for r in read_tsv(a.data + "/boards.tsv")}
-    rows = read_xlsx(a.xlsx)
-    contacts, pays, domains, matches = process(rows, companies)
-    write_db(a.data + "/lca.db", contacts, pays, domains)
+    total, contacts, pays, domains, matches = read_files(a.xlsx, companies)
+    if a.pay_only:
+        contacts = []
+    write_db(a.out or a.data + "/lca.db", contacts, pays, domains)
     slugs = {m[0] for m in matches.values()}
-    print("rows", len(rows))
+    print("rows", total)
     print("companies matched", len(slugs), "in boards", len(slugs & boards),
           "by domain only", len(slugs - {m[0] for m in matches.values() if m[1] == "name"}))
     print("pay samples", len(pays), dict(collections.Counter(p[1] for p in pays).most_common()))

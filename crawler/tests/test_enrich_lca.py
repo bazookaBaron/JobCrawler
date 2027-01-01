@@ -66,3 +66,24 @@ def test_implausible_pay_and_roles():
     assert lca.pay_of(row(WAGE_UNIT_OF_PAY="Year", WAGE_RATE_OF_PAY_FROM=50)) is None
     assert lca.role_family("15-1299.08", "", "Cloud Architect") == "devops_cloud"
     assert lca.role_family("13-2051", "", "Analyst") == "finance"
+
+
+def perm(**kw):
+    """A PERM row as read_xlsx returns it: LCA names, no wage level."""
+    r = row(FULL_TIME_POSITION="Yes", WAGE_UNIT_OF_PAY="Year", WAGE_RATE_OF_PAY_FROM=120000, PERM=True, **kw)
+    del r["PW_WAGE_LEVEL"]
+    return r
+
+
+def test_several_files_count_a_case_once_and_perm_gives_pay_only():
+    files = {"q1": [row(CASE_NUMBER="I-1"), row(CASE_NUMBER="I-2")], "q2": [row(CASE_NUMBER="I-2")],
+             "perm": [perm(CASE_NUMBER="G-1")]}
+    total, contacts, pays, _, _ = lca.read_files(files, COMPANIES, read=files.get)
+    assert total == 3
+    assert [(p[4], p[8]) for p in pays] == [("L2", "lca"), ("L2", "lca"), (None, "perm")]
+    assert len(contacts) == 1
+    assert lca.process([perm()], COMPANIES, "perm")[0] == []
+
+
+def test_perm_header():
+    assert lca.is_perm(["CASE_NUMBER", "JOB_OPP_WAGE_FROM"]) and not lca.is_perm(["WAGE_RATE_OF_PAY_FROM"])
