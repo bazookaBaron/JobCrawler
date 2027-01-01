@@ -153,10 +153,11 @@ async def test_writer_failure_never_reaches_the_crawl(monkeypatch, tmp_path, cap
     blocker = tmp_path / "file"
     blocker.write_text("x")
     writer = ji.IndexWriter(blocker / "s.jsonl.gz")            # parent is a file: every write fails
-    out, calls = await _crawl(monkeypatch, _jobs(), writer)
+    jobs = _jobs()                                            # one clock reading for both crawls
+    out, calls = await _crawl(monkeypatch, jobs, writer)
     writer.record_rows([{"broken": 1}], "linkedin")
     writer.close()
-    assert out["upserted"] == 1 and calls == (await _crawl(monkeypatch, _jobs(), None))[1]
+    assert out["upserted"] == 1 and calls == (await _crawl(monkeypatch, jobs, None))[1]
     assert writer.errors == 3 and "crawl continues" in capsys.readouterr().err
 
 
