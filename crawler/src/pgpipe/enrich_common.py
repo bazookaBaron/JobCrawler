@@ -15,6 +15,7 @@ import httpx
 
 from src.pgpipe.country import classify_country
 from src.pgpipe.role_classify import classify_role
+from src.pgpipe.search_labels import field_of
 
 USER_AGENT = "JobCrawlerEnrich/1.0"
 KEEP_COUNTRIES = ("US", "IN", "EU")
@@ -55,6 +56,17 @@ _FAMILY_RULES = [
 _DEV = _r(r"\b(software|developer|programmer|sde|swe|full[- ]?stack|back[- ]?end|front[- ]?end|web|mobile|ios|android|engineer(ing)? manager)\b")
 
 
+# a field of the job labels -> the family names the site already knows
+_FIELD_FAMILY = {
+    "software": "software", "erp_crm": "software", "data_ai": "data_ai", "qa": "qa",
+    "devops_it": "devops_cloud", "security": "security", "product_project": "product",
+    "design": "design", "marketing": "marketing", "content": "marketing", "sales": "sales",
+    "finance": "finance", "banking": "finance", "hr": "hr", "legal": "legal",
+    "support": "customer_support", "operations": "operations", "supply_chain": "operations",
+    "healthcare": "healthcare", "pharma": "science_research", "mechanical": "manufacturing",
+}  # fmt: skip
+
+
 def role_family_all(title: str | None, dept: str | None = None) -> str:
     t = (title or "").strip()
     if not t:
@@ -73,6 +85,9 @@ def role_family_all(title: str | None, dept: str | None = None) -> str:
             return name
     if _DEV.search(t):
         return "software"
+    field = field_of(t)
+    if field in _FIELD_FAMILY:
+        return _FIELD_FAMILY[field]
     for name, rx in _FAMILY_RULES:
         if dept and rx.search(dept):
             return name

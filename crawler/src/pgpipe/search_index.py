@@ -483,7 +483,7 @@ CREATE TABLE facet(
   id INTEGER PRIMARY KEY, country INTEGER NOT NULL, region INTEGER NOT NULL, field INTEGER NOT NULL,
   role INTEGER NOT NULL, mode INTEGER NOT NULL, type INTEGER NOT NULL, level INTEGER NOT NULL,
   city INTEGER NOT NULL, company INTEGER NOT NULL, posted INTEGER NOT NULL,
-  has_pay INTEGER NOT NULL, source INTEGER NOT NULL);
+  has_pay INTEGER NOT NULL, source INTEGER NOT NULL, job_group INTEGER NOT NULL);
 CREATE VIRTUAL TABLE fts USING fts5(title, company, location, skills,
   content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
 CREATE TABLE suggest(
@@ -508,7 +508,7 @@ CREATE INDEX suggest_slug ON suggest(kind, slug) WHERE main = 1;
 CREATE INDEX suggest_id ON suggest(kind, id) WHERE main = 1;
 """
 _FACETS = ("region", "country", "field", "role", "mode", "type", "level", "city", "company",
-           "has_pay", "source")  # fmt: skip
+           "has_pay", "source", "job_group")  # fmt: skip
 _LABEL = {
     "full_time": "Full-time",
     "part_time": "Part-time",
@@ -566,8 +566,18 @@ def _enums(sources: _Numbers) -> dict[str, list[dict]]:
         "type": plain(labels.TYPES),
         "level": plain(labels.LEVELS),
         "field": [
-            {"id": n, "slug": fid, "label": cat.fields[fid], "tech": tech[fid]}
+            {
+                "id": n,
+                "slug": fid,
+                "label": cat.fields[fid],
+                "tech": tech[fid],
+                "group": labels.FIELD_GROUP[fid],
+            }
             for fid, n in field_no.items()
+        ],  # fmt: skip
+        "job_group": [
+            {"id": i, "slug": slug, "label": label}
+            for i, (slug, label) in enumerate(labels.GROUPS.items(), 1)
         ],
         "role": [
             {"id": i, "slug": r.slug, "label": r.label, "field": field_no[r.field]}
@@ -655,7 +665,7 @@ def build_file(rows: list[Row], path: Path, meta: dict[str, str]) -> dict:
     enums = _enums(sources)
     number = {
         k: {e["slug"]: e["id"] for e in enums[k]}
-        for k in ("field", "role", "mode", "type", "level")
+        for k in ("field", "role", "mode", "type", "level", "job_group")
     }
 
     path.unlink(missing_ok=True)
@@ -680,6 +690,7 @@ def build_file(rows: list[Row], path: Path, meta: dict[str, str]) -> dict:
                 number["level"].get(r.level, 0), cities.get(_city_slug(place), label),
                 companies.get(r.company_slug, r.company), r.when, int(r.pay is not None),
                 sources.get(r.source),
+                number["job_group"].get(labels.group_of(r.title, r.field), 0),
             )  # fmt: skip
 
         con.executemany(
@@ -693,7 +704,7 @@ def build_file(rows: list[Row], path: Path, meta: dict[str, str]) -> dict:
             ),
         )  # fmt: skip
         con.executemany(
-            f"INSERT INTO facet VALUES ({','.join('?' * 13)})",
+            f"INSERT INTO facet VALUES ({','.join('?' * 14)})",
             (facet(i, r) for i, r in enumerate(rows, 1)),
         )
         con.executemany(

@@ -115,7 +115,6 @@ _ALIASES = {
         "engineer software",
         "application developer",
         "applications developer",
-        "application development engineer",
     ),
     "Embedded Engineer": (
         "embedded software engineer",
@@ -127,7 +126,12 @@ _ALIASES = {
     "DevOps Engineer": ("devsecops engineer",),
     "MLOps Engineer": ("machine learning operations engineer",),
     "Machine Learning Engineer": ("computer vision engineer", "deep learning engineer"),
-    "AI Engineer": ("llm engineer", "large language model engineer", "generative ai engineer", "genai engineer"),
+    "AI Engineer": (
+        "llm engineer",
+        "large language model engineer",
+        "generative ai engineer",
+        "genai engineer",
+    ),
     "Business Intelligence Developer": ("business intelligence engineer", "bi developer"),
     "Systems Engineer": ("system engineer",),
     "Backend Engineer": (
@@ -492,6 +496,10 @@ def _reorder(rank: str, subject: list[str], cat: Catalogue) -> Role | None:
     return _find([*_core(subject), rank], cat)
 
 
+# a grade, not a job: "Senior Associate - Data Engineer"
+_GRADES = {"associate", "analyst", "consultant", "specialist", "executive"}
+
+
 def _role_of(segments: list[list[str]], cat: Catalogue) -> Role | None:
     cleaned = []
     for seg in segments:
@@ -510,7 +518,10 @@ def _role_of(segments: list[list[str]], cat: Catalogue) -> Role | None:
         if of:
             return _reorder(of[1], _QUALIFIER.sub("", of[2]).split(), cat)
         if len(core) == 1 and core[0] in _RANKS:
-            return _reorder(core[0], cleaned[i + 1], cat) if i + 1 < len(cleaned) else None
+            if i + 1 == len(cleaned):
+                return None
+            role = _reorder(core[0], cleaned[i + 1], cat)
+            return role or (_find(cleaned[i + 1], cat) if core[0] in _GRADES else None)
         if core and core[-1] in cat.job_nouns and core != ["nurse"]:  # "Nurse, RN"
             return None  # this is the job, and it is not in the catalogue
     return None

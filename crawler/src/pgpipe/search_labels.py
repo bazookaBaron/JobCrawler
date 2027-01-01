@@ -641,10 +641,7 @@ _CONSULTED = frozenset({"software", "data_ai", "devops_it", "erp_crm", "security
 
 def _texts(title: str) -> list[str]:
     cat = mr.catalogue()
-    return [
-        " ".join(seg).replace("-", " ")
-        for seg in mr._segments(fold(title), cat.vocab)
-    ]
+    return [" ".join(seg).replace("-", " ") for seg in mr._segments(fold(title), cat.vocab)]
 
 
 @functools.lru_cache(maxsize=300_000)
@@ -665,6 +662,55 @@ def _wide_field(title: str) -> str | None:
     if vague is not None:
         return vague
     return _field_of_text(whole) if len(texts) > 1 else None
+
+
+def field_of(title: str) -> str | None:
+    """The field from the title alone: the exact role first, then the wider rules."""
+    role = mr.match_title(title).role
+    return role.field if role is not None else _wide_field(title)
+
+
+# --- job group ----------------------------------------------------------------------
+# For the filter "show tech, product and corporate jobs first".
+
+GROUPS = {
+    "tech": "Tech",
+    "product_design": "Product and design",
+    "corporate": "Corporate",
+    "other": "Other",
+}
+FIELD_GROUP = {
+    **dict.fromkeys(("software", "data_ai", "devops_it", "qa", "security", "erp_crm"), "tech"),
+    **dict.fromkeys(("product_project", "design"), "product_design"),
+    **dict.fromkeys(
+        ("sales", "marketing", "content", "finance", "banking", "hr", "legal", "support",
+         "operations", "supply_chain", "consulting"),
+        "corporate",
+    ),
+    **dict.fromkeys(
+        ("healthcare", "pharma", "education", "mechanical", "construction", "energy", "retail",
+         "hospitality", "trades", "public"),
+        "other",
+    ),
+}  # fmt: skip
+_CHIPS = re.compile(
+    r"\b(?:vlsi|asics?|fpga|rtl|dft|soc (?:design|verification)|physical design|"
+    r"design verification|embedded|firmware)\b"
+)
+_FLOOR = re.compile(
+    r"\b(?:driver|courier|rider|picker|packer|packing|loader|unloader|forklift\w*|stocker|"
+    r"order selector|material handler|(?:warehouse|delivery) (?:associate|worker|operative|helper|"
+    r"assistant|person|boy|partner|executive))\b"
+)
+
+
+def group_of(title: str, field: str | None) -> str | None:
+    """Tech, product_design, corporate or other; None while the field is not known."""
+    if field == "mechanical" and _CHIPS.search(fold(title)):
+        return "tech"
+    if field in ("supply_chain", "operations") and _FLOOR.search(fold(title)):
+        return "other"
+    return FIELD_GROUP.get(field) if field else None
 
 
 # --- level --------------------------------------------------------------------------
@@ -810,6 +856,13 @@ def type_of(title: str) -> str | None:
 # --- all together ------------------------------------------------------------------------
 
 
+# no job at all, so the department would only look like one
+_OPEN_CALL = re.compile(
+    r"initiativbewerb|spontan|open (?:application|sollicitatie)|general application|"
+    r"talent (?:community|pool|network)|right role"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Labels:
     field: str | None
@@ -826,7 +879,7 @@ def labels_of(title: str, department: str | None = None) -> Labels:
     field = _wide_field(title)
     if field is not None:
         return Labels(field, None, level, "title")
-    if department:
+    if department and not _OPEN_CALL.search(fold(title)):
         text = " ".join(_texts(department))
         if text and not _VAGUE.match(text):
             field = _field_of_text(text)
