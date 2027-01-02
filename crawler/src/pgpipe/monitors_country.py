@@ -63,8 +63,11 @@ def _all_older(jobs: list[DiscoveredJob], oldest: datetime) -> bool:
 
 def in_country(locations: list[str], code: str) -> list[str] | None:
     """The site says the job is open in this country; say so when its own location text
-    ("3 Locations", a plant name) would not be recognised."""
-    if classify_country(locations[0] if locations else None, locations) != code:
+    ("3 Locations", a plant name) would not be recognised. When that text plainly names the US or
+    Europe ("US, IN, Indianapolis" filed under India), the text is right and the site's filter wrong."""
+    said = classify_country(locations[0] if locations else None, locations)
+    several = any(re.match(r"\d+\s+locations?$", x.strip(), re.I) for x in locations)
+    if said != code and (said not in ("US", "EU") or several):
         locations = [*locations, COUNTRY_NAMES[code]]
     return locations or None
 

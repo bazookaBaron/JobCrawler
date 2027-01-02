@@ -273,3 +273,14 @@ def test_bare_country_code_is_cut_from_the_title():
 
     assert title("Technical Lead (IN)", "IN") == "Technical Lead"
     assert title("Technical Lead (IN)", "Pune") == "Technical Lead (IN)"
+
+
+def test_a_country_filter_does_not_overrule_a_plain_us_or_european_place():
+    from src.pgpipe.country import classify_country
+    from src.pgpipe.monitors_country import in_country
+
+    said = lambda locs: classify_country(None, in_country(locs, "IN"))  # noqa: E731
+    assert said(["US, IN, Indianapolis"]) == "US"          # Indiana, which the employer's own filter calls India
+    assert said(["Berlin, Germany"]) == "EU"
+    assert said(["Plant 7"]) == said([]) == said(["Pune"]) == "IN"
+    assert said(["US, CA, Santa Clara", "3 Locations"]) == "IN"   # open in several places, India among them
